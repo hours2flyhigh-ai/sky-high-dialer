@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sky High Dialer</title>
 <meta name="color-scheme" content="light dark">
-<link rel="stylesheet" href="dialer.css?v=1.8.0">
-<script src="theme.js?v=1.8.0"></script>
+<link rel="stylesheet" href="dialer.css?v=1.9.0">
+<script src="theme.js?v=1.9.0"></script>
 </head>
 <body class="signed-out">
 <svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
@@ -38,9 +38,6 @@
     <input id="loginEmail" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
     <label for="loginPw">Password</label>
     <input id="loginPw" type="password" autocomplete="current-password" required>
-    <label for="loginPc">This PC is number</label>
-    <input id="loginPc" type="number" min="1" max="50" step="1" value="1" required>
-    <p class="hint">Give every PC a different number: 1, 2, 3…</p>
     <button id="loginBtn" class="btn primary" type="submit">Sign in</button>
     <p class="msg" id="loginMsg" role="status"></p>
   </form>
@@ -332,17 +329,18 @@
       <div class="admin-head">
         <h2>All PCs <span class="chip" id="adminSum"></span></h2>
         <div class="admin-btns">
+          <button id="btnCopyLink" class="btn small ghost" type="button">Copy sign-in link</button>
           <button id="btnAllStart" class="btn small primary" type="button">Start all</button>
           <button id="btnAllPause" class="btn small" type="button">Pause all</button>
         </div>
       </div>
       <div class="admin-wrap">
         <table class="admin-table">
-          <thead><tr><th>PC</th><th>Online</th><th>Dialer</th><th>Now</th><th>Called</th><th>Sales</th><th>Left</th><th></th></tr></thead>
+          <thead><tr><th>PC</th><th>Login</th><th>Online</th><th>Dialer</th><th>Now</th><th>Called</th><th>Sales</th><th></th></tr></thead>
           <tbody id="adminRows"></tbody>
         </table>
       </div>
-      <p class="hint">Send each PC its own link (<b>Copy link</b>) so it remembers its PC number. Only admins see this menu; agents see the customer card, Start/Pause, Sale made and Do not call.</p>
+      <p class="hint">Everyone opens the same link. The login decides the PC number, so use one login per computer. Only admins see this menu; agents see the customer card, Start/Pause, Sale made and Do not call.</p>
     </div>
   </section>
 
@@ -370,11 +368,11 @@
         <p class="msg" id="usersMsg" role="status"></p>
         <div class="admin-wrap">
           <table class="admin-table users-table">
-            <thead><tr><th>Login</th><th>Role</th><th>Sign-in</th><th>Last sign-in (Pacific time)</th><th></th></tr></thead>
+            <thead><tr><th>Login</th><th>Role</th><th>PC</th><th>Sign-in</th><th>Last sign-in (Pacific time)</th><th></th></tr></thead>
             <tbody id="userRows"></tbody>
           </table>
         </div>
-        <p class="hint">An agent signs in with just the username (for example <b>ali</b>) and the password you set here. Agents only get the customer card; admins get everything. Changing someone's password signs them out.</p>
+        <p class="hint">An agent signs in with just the username (for example <b>ali</b>) and the password you set here. Each login gets its own PC number by itself. Agents only get the customer card; admins get everything. Changing someone's password signs them out.</p>
       </div>
   </section>
 
@@ -404,17 +402,10 @@
         <label for="callVia">Place calls with</label>
         <select id="callVia">
           <option value="app" selected>The Zoom app on each PC (each PC calls from its own Zoom)</option>
-          <option value="panel">The Zoom panel on the right</option>
+          <option value="panel">The Zoom panel on the right (can ring on another PC with the same Zoom login)</option>
         </select>
-
-        <h3>Several PCs dialing the same sheets</h3>
-        <label for="pcCount">How many PCs are dialing</label>
-        <input id="pcCount" type="number" min="1" max="20" step="1" value="1">
-
-        <label for="pcNumber">This PC is number</label>
-        <input id="pcNumber" type="number" min="1" max="20" step="1" value="1">
       </div>
-      <p class="hint"><b>Several PCs:</b> sheets and settings are shared with every PC automatically. Each PC picks its own number when it signs in (1 to "How many PCs"). Each phone number belongs to exactly one PC, so no number is dialed twice. Set this before you start and don't change it mid-day.</p>
+      <p class="hint"><b>Several PCs:</b> sheets and settings are shared with every PC automatically. The login decides the PC number (see <b>User management</b>). Every PC dials from the same full list, and reserves each customer before calling so two PCs never call the same person at once.</p>
       <p class="hint">A call counts as <b>answered</b> when Zoom reports it connected. Voicemail picking up also counts as answered; hang up and use <b>Retry</b> on that row if you want it redialed.</p>
     </div>
   </section>
@@ -432,9 +423,9 @@
 </main>
 </div>
 
-<script src="states.js?v=1.8.0"></script>
-<script src="xlsx.js?v=1.8.0"></script>
-<script src="cloud.js?v=1.8.0"></script>
-<script src="dialer.js?v=1.8.0"></script>
+<script src="states.js?v=1.9.0"></script>
+<script src="xlsx.js?v=1.9.0"></script>
+<script src="cloud.js?v=1.9.0"></script>
+<script src="dialer.js?v=1.9.0"></script>
 </body>
 </html>

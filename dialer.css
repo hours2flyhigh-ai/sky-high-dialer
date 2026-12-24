@@ -69,6 +69,30 @@
   --bad: #fb7185; --bad-bg: #42162a; --row-hl: #2e2146;
   color-scheme: dark;
 }
+/* Cocoa: dark cocoa and cream with an aqua accent */
+[data-theme="cocoa"] {
+  --bg: #241009; --surface: #3a1d12; --line: #5c3829; --fg: #f3e4d0; --muted: #cbb09a;
+  --accent: #2ff0dc; --accent-fg: #0d2623;
+  --live: #6ee7a0; --live-bg: #1d3a24; --warn: #ffc65c; --warn-bg: #4d3208;
+  --bad: #ff9c94; --bad-bg: #5a1a18; --row-hl: #4c2a1c;
+  color-scheme: dark;
+}
+/* Cobalt: strong blue and ice with a hot pink accent */
+[data-theme="cobalt"] {
+  --bg: #0713a0; --surface: #0a1bc4; --line: #3a4be0; --fg: #eaf1ff; --muted: #b9c6ff;
+  --accent: #ff5fa3; --accent-fg: #24000f;
+  --live: #7dffb2; --live-bg: #063a5c; --warn: #ffd166; --warn-bg: #3b2f52;
+  --bad: #ffb3c4; --bad-bg: #5b0f55; --row-hl: #2233dd;
+  color-scheme: dark;
+}
+/* Aubergine: deep aubergine and lilac with an electric lime accent */
+[data-theme="aubergine"] {
+  --bg: #1f0b28; --surface: #2d1238; --line: #51305f; --fg: #e8daf8; --muted: #bba3cc;
+  --accent: #b0ff1a; --accent-fg: #1d2b00;
+  --live: #5eead4; --live-bg: #123a3a; --warn: #ffc65c; --warn-bg: #4a3010;
+  --bad: #ff94a8; --bad-bg: #5a1430; --row-hl: #421f50;
+  color-scheme: dark;
+}
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }

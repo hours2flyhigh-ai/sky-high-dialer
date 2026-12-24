@@ -5,7 +5,7 @@
  *   dial -> ringing -> ended without connect -> retry (until max attempts) or noanswer
  * While a call is live, or an inbound call is active, the dialer never starts another call.
  * Leads come from one or more sheets (added/removed/switched off in the UI). With several PCs,
- * each phone number is owned by one PC (see ownerOf), so no number is dialed twice.
+ * every PC works from the same full list and reserves a customer before dialing (see reserve).
  * Website version: everything is shared through the online database (cloud.js). The admin
  * login controls sheets, settings and every PC; agent logins only dial, mark sales/DNC and edit details.
  */
@@ -25,7 +25,7 @@
   let sheets = [];         // {id, name, active}  each sheet the dialer pulls leads from
   let dnc = new Set();     // Do Not Call: last 10 digits of numbers that must never be dialed
   const SETTINGS_VERSION = 2;
-  let settings = { v: SETTINGS_VERSION, maxAttempts: 2, retryMode: "now", gapSec: 4, hoursGuard: true, pcCount: 1, pcNumber: 1, callVia: "app",
+  let settings = { v: SETTINGS_VERSION, maxAttempts: 2, retryMode: "now", gapSec: 4, hoursGuard: true, pcByUser: {}, pcNumber: 0, callVia: "app",
     statesOnly: null,      // null = dial every state; otherwise only these state codes
     blankState: true };    // dial customers whose state is unknown
   let running = false;
@@ -99,15 +99,26 @@
     return lead;
   }
 
-  // Several PCs: each phone number is owned by exactly one PC, worked out from the number itself
-  // (so it doesn't matter what order sheets were added in on each PC).
-  function ownerOf(lead) {
-    let h = 2166136261;
-    const s = last10(lead.phone);
-    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
-    return (h % Math.max(1, settings.pcCount)) + 1;
+  // The login decides the PC number: settings.pcByUser is { login email: number }, kept by the admin's dialer and
+  // shared with everyone. All PCs dial the same full list; nothing is split. A PC reserves a customer before
+  // calling (lead.claim = {pc, at}) and lead.by remembers which PC called last.
+  const pcOf = (email) => (settings.pcByUser && settings.pcByUser[email]) || 0;
+  const userOfPc = (pc) => Object.keys(settings.pcByUser || {}).find((e) => settings.pcByUser[e] === pc) || "";
+  const allPcs = () => Object.values(settings.pcByUser || {}).sort((x, y) => x - y);
+  function refreshPc() { settings.pcNumber = pcOf(myEmail()); }
+  const pcName = (pc) => { const u = userOfPc(pc); return `PC ${pc}` + (u ? ` (${shortLogin(u)})` : ""); };
+  const isMine = (l) => !!l.by && l.by === settings.pcNumber; // this PC called this customer last
+  const byName = (l) => (l.by ? pcName(l.by) : "");
+  const CLAIM_MS = 45000;
+  const dbNow = () => Date.now() + (cloud.skew || 0); // the database's clock, so PCs with a wrong clock still agree
+  const inCall = (l) => ["dialing", "ringing", "live"].includes(l.status);
+  // The other PC that is calling (or about to call) this customer right now, or 0.
+  function takenBy(l) {
+    const me = settings.pcNumber;
+    if (inCall(l) && l.by && l.by !== me) return l.by;
+    const c = l.claim;
+    return c && c.pc !== me && dbNow() - c.at < CLAIM_MS ? c.pc : 0;
   }
-  const isMine = (l) => ownerOf(l) === settings.pcNumber;
   const sheetOf = (l) => sheets.find((s) => s.id === l.sheet);
   const sheetActive = (l) => { const s = sheetOf(l); return !s || s.active; };
   const isDnc = (l) => dnc.has(last10(l.phone));
@@ -478,7 +489,7 @@
   // ---------- dialing engine ----------
   function candidates() {
     return leads.filter((l) => (l.status === "pending" || l.status === "retry") && l.attempts < settings.maxAttempts
-      && isMine(l) && sheetActive(l) && !isDnc(l) && !l.sale && stateAllowed(l));
+      && !takenBy(l) && sheetActive(l) && !isDnc(l) && !l.sale && stateAllowed(l));
   }
   function pickNext() {
     const c = candidates();
@@ -497,7 +508,7 @@
     scheduleNext();
   }
 
-  function scheduleNext() {
+  function scheduleNext(gapMs) {
     cancelCountdown();
     const { lead, blocked } = pickNext();
     if (!lead) {
@@ -507,18 +518,71 @@
         : "Done. Every lead on your sheets has been called.");
       return;
     }
-    const endsAt = Date.now() + settings.gapSec * 1000;
-    countdown = { leadId: lead.id, endsAt, timer: null };
+    upNext(lead, gapMs === undefined ? settings.gapSec * 1000 : gapMs, false);
+  }
+  // Count down to a customer while reserving them, and dial once both are done.
+  function upNext(lead, gapMs, manual) {
+    cancelCountdown();
+    const cd = countdown = { leadId: lead.id, endsAt: Date.now() + gapMs, timer: null, ok: false };
+    const who = lead.name || lead.display;
     const tick = () => {
-      if (!countdown) return;
-      const s = Math.max(0, Math.ceil((countdown.endsAt - Date.now()) / 1000));
-      setStatus("wait", `Next: ${lead.name || lead.display} in ${s}s`);
-      if (s <= 0) { const id = countdown.leadId; countdown = null; dial(leadById(id)); }
-      else countdown.timer = setTimeout(tick, 250);
+      if (countdown !== cd) return;
+      const s = Math.max(0, Math.ceil((cd.endsAt - Date.now()) / 1000));
+      if (s <= 0 && cd.ok) { countdown = null; dial(leadById(cd.leadId)); return; }
+      setStatus("wait", s > 0 ? `Next: ${who} in ${s}s` : `Next: ${who}. Checking that no other PC is calling them…`);
+      cd.timer = setTimeout(tick, 250);
     };
     tick();
     render();
+    reserve(lead, manual).then((res) => {
+      if (countdown !== cd) return;
+      const l = leadById(cd.leadId);
+      if (res === "ok" && l && (manual || candidates().includes(l))) { cd.ok = true; return; }
+      cancelCountdown();
+      if (res === "offline") {
+        setStatus("error", "Can't reach the shared list, so the dialer is waiting. " + (running ? "Trying again…" : "Check the internet and try again."));
+        if (running) countdown = { leadId: cd.leadId, endsAt: 0, ok: false, timer: setTimeout(() => { countdown = null; if (running) scheduleNext(0); }, 5000) };
+        return;
+      }
+      if (running) { scheduleNext(0); return; }
+      const t = l && takenBy(l);
+      setStatus("idle", t ? `${pcName(t)} is calling ${who} now.` : `${who} isn't available to call any more.`);
+      render();
+    });
   }
+  // Every PC shares one list, so a customer is reserved before each call: get the latest list, write this PC's
+  // reservation, wait long enough for any other PC's to land, then look again. Whoever is written there may call.
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const RESERVE_WAIT_MS = 3000;
+  async function reserve(lead, manual) {
+    for (let i = 0; cloud.busy && i < 150; i++) await sleep(100);
+    if (cloud.busy || !cloud.started) return "offline";
+    cloud.busy = true; clearTimeout(cloud.timer); clearTimeout(cloud.pushTimer);
+    const mine = () => { const l = leadById(lead.id); return l && !takenBy(l) && !inCall(l) && (manual || candidates().includes(l)) ? l : null; };
+    try {
+      for (let tries = 0; tries < 4; tries++) {
+        const t0 = Date.now();
+        await cloudPull();
+        const l = mine(); if (!l) return "taken";
+        l.claim = { pc: settings.pcNumber, at: dbNow() };
+        await cloudPush();
+        const slow = Date.now() - t0 > RESERVE_WAIT_MS * 0.9; // too slow to be sure: go round again
+        await sleep(RESERVE_WAIT_MS);
+        await cloudPull();
+        if (!mine()) return "taken";
+        if (!slow) { setOnline(true); return "ok"; }
+      }
+      return "offline";
+    } catch (err) {
+      if (err.signedOut || err.notAllowed) authLost(err); else setOnline(false, err);
+      return "offline";
+    } finally {
+      cloud.busy = false; cloud.again = false;
+      if (cloud.started) cloud.timer = setTimeout(() => cloudCycle(true), 300);
+    }
+  }
+  // The Call buttons: the same check, without the wait between calls.
+  function callNow(l) { if (l && !current && !inboundBusy) upNext(l, 0, true); }
   function cancelCountdown() { if (countdown) { clearTimeout(countdown.timer); countdown = null; } }
 
   function dial(lead) {
@@ -537,6 +601,7 @@
       return;
     }
     lead.attempts += 1;
+    lead.by = settings.pcNumber; lead.claim = { pc: settings.pcNumber, at: dbNow() };
     lead.status = "dialing";
     lastLeadId = lead.id;
     current = { leadId: lead.id, callId: null, connected: false, startedAt: Date.now() };
@@ -597,15 +662,12 @@
 
   function start(fromCloud) {
     if (!leads.length) { if (cloud.role === "admin") setView("import"); setStatus("idle", cloud.role === "admin" ? "Add a sheet first." : "No customers yet. The admin adds the sheets."); return; }
+    if (cloud.role && !settings.pcNumber) { readyStatus(); return; }
     running = true; setView("card"); syncButtons();
     if (fromCloud !== true) cloudDesire("run");
     if (current) { setStatus("live", "On a call. Dialing resumes after it ends."); return; }
     if (inboundBusy) { setStatus("wait", "Incoming call. Dialer is holding."); return; }
-    if (settings.callVia !== "panel" && fromCloud !== true) {
-      const n = pickNext();
-      if (n.lead) { cancelCountdown(); dial(n.lead); return; }
-    }
-    scheduleNext();
+    scheduleNext(fromCloud === true ? undefined : 0);
   }
   function pause(fromCloud) {
     running = false; syncButtons();
@@ -657,10 +719,9 @@
     rb.classList.toggle("armed", armedRestart === "all");
     rb.disabled = !leads.length || !!current;
     const counts = {};
-    let shown = 0, others = 0;
+    let shown = 0;
     leads.forEach((l) => {
-      const theirs = !isMine(l);
-      if (theirs && cloud.role !== "admin") { others++; return; }
+      const taken = takenBy(l);
       shown++;
       counts[l.status] = (counts[l.status] || 0) + 1;
       const tr = document.createElement("tr");
@@ -670,7 +731,7 @@
       td("name", l.name || "—");
       td("tel", l.display);
       const sh = sheetOf(l);
-      td("sheetname", (sh ? sh.name : "—") + (settings.pcCount > 1 ? ` · PC ${ownerOf(l)}` : ""));
+      td("sheetname", (sh ? sh.name : "—") + (l.by ? ` · PC ${l.by}` : ""));
       const lt = td("", localTimeText(l));
       if (l.state && settings.hoursGuard && !inHours(l)) lt.className = "lt-off";
       td("tries", `${l.attempts}/${settings.maxAttempts}`);
@@ -689,12 +750,12 @@
       const wrap = document.createElement("div"); wrap.className = "row-actions";
       const btn = (label, fn, title) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn tiny"; b.textContent = label; if (title) b.title = title; b.addEventListener("click", fn); wrap.appendChild(b); return b; };
       const busy = !!current || inboundBusy;
-      const callBtn = btn("Call", () => { cancelCountdown(); dial(l); }, "Call this lead now");
-      callBtn.disabled = busy || theirs;
-      if (theirs) callBtn.title = `PC ${ownerOf(l)} dials this customer`;
+      const callBtn = btn("Call", () => callNow(l), "Call this lead now");
+      callBtn.disabled = busy || !!taken;
+      if (taken) callBtn.title = `${pcName(taken)} is calling this customer now`;
       if (l.status === "blocked" || isDnc(l)) callBtn.disabled = true;
       if (!["pending", "dialing", "ringing", "live", "blocked"].includes(l.status)) {
-        btn("Retry", () => { l.status = "retry"; if (l.attempts >= settings.maxAttempts) l.attempts = settings.maxAttempts - 1; store.save(); render(); }, "Put back in the queue");
+        btn("Retry", () => { l.status = "retry"; l.rst = dbNow(); delete l.claim; if (l.attempts >= settings.maxAttempts) l.attempts = settings.maxAttempts - 1; store.save(); render(); }, "Put back in the queue");
       }
       const dncBtn = btn(isDnc(l) ? "Undo DNC" : "DNC", () => toggleDnc(l), isDnc(l) ? "Take this number off Do Not Call" : "Never call this number");
       dncBtn.classList.add("danger");
@@ -706,16 +767,15 @@
     const c = $("counts"); c.textContent = "";
     const chip = (t) => { const s = document.createElement("span"); s.className = "chip"; s.textContent = t; c.appendChild(s); };
     if (leads.length) {
-      if (settings.pcCount > 1) chip(`PC ${settings.pcNumber} of ${settings.pcCount}`);
+      if (settings.pcNumber) chip(`PC ${settings.pcNumber}`);
       if (settings.statesOnly) chip(`Dialing ${settings.statesOnly.length} state${settings.statesOnly.length === 1 ? "" : "s"}`);
       chip(`${shown} leads`);
       chip(`${candidates().length} to call`);
       chip(`${counts.talked || 0} answered`);
       chip(`${counts.noanswer || 0} no answer`);
       if (counts.blocked) chip(`${counts.blocked} not dialed (would cost extra)`);
-      const dncMine = leads.filter((l) => isMine(l) && isDnc(l)).length;
+      const dncMine = leads.filter(isDnc).length;
       if (dncMine) chip(`${dncMine} on Do Not Call`);
-      if (others) chip(`${others} on other PCs`);
     }
     setN("nLeads", shown);
     setN("nDnc", dnc.size);
@@ -800,7 +860,7 @@
       if (sheetId && l.sheet !== sheetId) continue;
       if (l.status === "blocked" && blockReason(l.phone)) continue;
       if (l.sale) continue; // sales are never reset or redialed
-      l.attempts = 0; l.status = "pending"; l.result = ""; l.lastCall = ""; n++;
+      l.attempts = 0; l.status = "pending"; l.result = ""; l.lastCall = ""; delete l.by; delete l.claim; l.rst = dbNow(); n++;
     }
     lastLeadId = null; armedRestart = null;
     store.save(); render();
@@ -817,7 +877,7 @@
   function stateCounts() {
     const m = new Map(); let blank = 0;
     for (const l of leads) {
-      if (!isMine(l) || isDnc(l)) continue;
+      if (isDnc(l)) continue;
       const waiting = (l.status === "pending" || l.status === "retry") && l.attempts < settings.maxAttempts;
       const k = l.state || "";
       if (!k) { if (waiting) blank++; continue; }
@@ -1087,7 +1147,7 @@
     if (isDnc(l)) return "This number is on Do Not Call.";
     const why = blockReason(l.phone);
     if (why) return `Not dialed: ${why}.`;
-    if (!isMine(l)) return `PC ${ownerOf(l)} dials this customer.`;
+    if (takenBy(l)) return `${pcName(takenBy(l))} is calling this customer now.`;
     if (l.state && !inHours(l)) return `It's ${localTimeText(l)} for this customer. Calls only between 8am and 9pm their time.`;
     return "";
   }
@@ -1144,7 +1204,7 @@
       ["Sale time", l.sale ? l.saleAt : ""],
       ["State", l.state],
       ["Sheet", (sheetOf(l) || {}).name],
-      ["Dialed by", settings.pcCount > 1 ? `PC ${ownerOf(l)}` : ""]
+      ["Dialed by", byName(l)]
     ];
     for (const [k, v] of rows) {
       if (!v) continue;
@@ -1188,7 +1248,7 @@
       findArmed = null;
       cancelCountdown();
       shownLeadId = l.id;
-      dial(l);
+      callNow(l);
       setView("card");
     };
     $("fSale").textContent = l.sale ? "Sale made ✓ (undo)" : "Sale made";
@@ -1253,7 +1313,7 @@
   function resultsRows() {
     const head = ["Name", "Phone", "State", "Sheet", "Tries", "Result", "Last call"];
     head.splice(4, 0, "PC");
-    return [head, ...leads.filter((l) => cloud.role === "admin" || isMine(l)).map((l) => [l.name, l.display, l.state, (sheetOf(l) || {}).name || "", String(ownerOf(l)), String(l.attempts),
+    return [head, ...leads.filter((l) => cloud.role === "admin" || isMine(l)).map((l) => [l.name, l.display, l.state, (sheetOf(l) || {}).name || "", String(l.by || ""), String(l.attempts),
       l.status === "talked" ? "Answered" : isDnc(l) && l.status !== "talked" && l.attempts === 0 ? "Do not call" : (l.result || LABEL[l.status] || l.status), l.lastCall])];
   }
 
@@ -1262,7 +1322,7 @@
   const salesList = () => leads.filter((l) => l.sale && (cloud.role === "admin" || isMine(l))).sort((a, b) => saleTime(b) - saleTime(a));
   function salesTable() {
     return [["Name", "Phone", "State", "Sheet", "PC", "Sale time"],
-      ...salesList().map((l) => [l.name, l.display, l.state, (sheetOf(l) || {}).name || "", String(ownerOf(l)), l.saleAt || ""])];
+      ...salesList().map((l) => [l.name, l.display, l.state, (sheetOf(l) || {}).name || "", String(l.by || ""), l.saleAt || ""])];
   }
   function renderSales() {
     const body = $("salesRows");
@@ -1279,7 +1339,7 @@
       td("tel", l.display);
       td("", l.state || "—");
       td("sheetname", (sheetOf(l) || {}).name || "—");
-      td("", "PC " + ownerOf(l));
+      td("", l.by ? "PC " + l.by : "—");
       td("", l.saleAt || "—");
       const wrap = document.createElement("div"); wrap.className = "row-actions";
       const b = document.createElement("button"); b.type = "button"; b.className = "btn tiny sale"; b.textContent = "Undo sale";
@@ -1375,17 +1435,10 @@
     settings.hoursGuard = $("hoursGuard").checked;
     settings.showSummary = $("showSummary").checked;
     settings.callVia = $("callVia").value === "panel" ? "panel" : "app";
-    settings.pcCount = clamp($("pcCount").value, 1, 20, 1);
-    settings.pcNumber = clamp($("pcNumber").value, 1, settings.pcCount, 1);
     $("gapSec").value = String(settings.gapSec);
-    $("pcCount").value = String(settings.pcCount);
-    $("pcNumber").value = String(settings.pcNumber);
-    $("pcNumber").max = String(settings.pcCount);
-    try { localStorage.setItem("shd-pc", String(settings.pcNumber)); } catch { /* ignore */ }
-    $("whoPc").textContent = "PC " + settings.pcNumber;
     store.save(); render(); renderAdmin();
   }
-  for (const id of ["maxAttempts", "retryMode", "gapSec", "hoursGuard", "showSummary", "callVia", "pcCount", "pcNumber"]) $(id).addEventListener("change", readSettings);
+  for (const id of ["maxAttempts", "retryMode", "gapSec", "hoursGuard", "showSummary", "callVia"]) $(id).addEventListener("change", readSettings);
 
   // ---------- theme: each PC picks its own colours (kept on that PC) ----------
   const THEMES = [
@@ -1395,7 +1448,10 @@
     { id: "sunrise", name: "Sunrise", note: "Warm cream and orange" },
     { id: "mint", name: "Mint", note: "Soft green and teal" },
     { id: "ocean", name: "Ocean", note: "Deep navy and sky blue" },
-    { id: "plum", name: "Plum", note: "Dark purple and violet" }
+    { id: "plum", name: "Plum", note: "Dark purple and violet" },
+    { id: "cocoa", name: "Cocoa", note: "Dark cocoa, cream and aqua" },
+    { id: "cobalt", name: "Cobalt", note: "Cobalt blue, ice and hot pink" },
+    { id: "aubergine", name: "Aubergine", note: "Aubergine, lilac and electric lime" }
   ];
   const themeNow = () => { const t = document.documentElement.dataset.theme; return THEMES.some((x) => x.id === t) ? t : "auto"; };
   function setTheme(id) {
@@ -1487,9 +1543,6 @@
     $("phoneHint").textContent = settings.callVia === "panel"
       ? "Sign in here once with your Zoom account. Calls are placed from this panel."
       : "Calls are made by the Zoom app on this PC. Signing in here is optional: it lets the dialer see by itself when calls are answered or end.";
-    $("pcCount").value = String(settings.pcCount);
-    $("pcNumber").value = String(settings.pcNumber);
-    $("pcNumber").max = String(settings.pcCount);
     }
 
   // ---------- online sync (admin + agent PCs) ----------
@@ -1510,7 +1563,7 @@
     const l = current ? leadById(current.leadId) : null;
     return { running, state: $("statusBox").dataset.state, text: $("statusText").textContent.slice(0, 120),
       lead: l ? (l.name || l.display) : "", called: mine.filter((x) => x.attempts > 0).length,
-      sales: mine.filter((x) => x.sale).length, left: candidates().length, v: "1.8.0", zoom: zoomLink + 1 };
+      sales: mine.filter((x) => x.sale).length, left: candidates().length, v: "1.9.0", zoom: zoomLink + 1 };
   }
   function setOnline(ok, err) {
     const el = $("syncState");
@@ -1519,6 +1572,7 @@
     el.title = ok ? "Shared with all PCs" : ("Changes are kept on this PC and sent when the connection is back. " + (err ? err.message : ""));
   }
   function nextDelay() {
+    if (!settings.pcNumber) return 4000; // waiting for its PC number
     if (document.hidden && !running && !current) return 30000;
     return (cloud.role === "admin" || running || current) ? 5000 : 15000;
   }
@@ -1589,11 +1643,22 @@
 
   function applyConfig(cfg) {
     if (!cfg || !Object.keys(cfg).length) return false;
-    const pc = settings.pcNumber;
-    settings = { ...settings, ...cfg, pcNumber: pc };
+    // a setting changed here a moment ago and not sent yet wins over the older copy that was already on its way
+    if (cloud.started && cloud.role === "admin" && stable(configOf()) !== cloud.configSnap) return false;
+    settings = { pcByUser: {}, ...settings, ...cfg };
+    refreshPc();
     cloud.configSnap = stable(configOf());
     fillSettingsForm();
     return true;
+  }
+  // Ask the database for news. A login without a number yet asks without one, so it never shows up as somebody else's PC.
+  async function syncCall(since, desired) {
+    const args = { p_since: since, p_pc: settings.pcNumber || null, p_status: statusObj(), p_desired: desired };
+    try { return await Cloud.rpc("dialer_sync", args); }
+    catch (err) {
+      if (args.p_pc || err.signedOut || err.notAllowed || !err.status) throw err;
+      return Cloud.rpc("dialer_sync", { ...args, p_pc: 1 }); // this database wants a number
+    }
   }
   function obeyAdmin(pcs, initial) {
     cloud.pcs = pcs || [];
@@ -1606,14 +1671,15 @@
     else if (me.desired === "pause" && running) { pause(true); setStatus("idle", "Paused by the admin."); }
   }
 
+  function setClock(now) { cloud.serverNow = now; const t = new Date(now).getTime(); if (t) cloud.skew = t - Date.now(); }
   async function cloudPull() {
     const since = cloud.since ? new Date(new Date(cloud.since).getTime() - 3000).toISOString() : null;
     const desire = cloud.desire; cloud.desire = null;
     let res;
-    try { res = await Cloud.rpc("dialer_sync", { p_since: since, p_pc: settings.pcNumber, p_status: statusObj(), p_desired: desire }); }
+    try { res = await syncCall(since, desire); }
     catch (err) { if (desire && !cloud.desire) cloud.desire = desire; throw err; }
     if (res.role !== cloud.role) { cloud.role = res.role; applyRole(); }
-    cloud.serverNow = res.now;
+    setClock(res.now);
     let changed = false;
 
     const sj = sheetsJson(res.sheets || []);
@@ -1636,6 +1702,10 @@
         const lj = stable(loc);
         if (lj === dj) { cloud.snap.set(d.id, dj); continue; }
         if (cloud.snap.has(d.id) && lj !== cloud.snap.get(d.id)) continue; // this PC has newer changes waiting to be sent
+        // A slow PC can save an old copy over a newer one. Keep the call that is on here, or the one with more tries, and send it again.
+        const stale = (current && current.leadId === d.id && !inCall(d))
+          || (d.claim && (d.rst || 0) === (loc.rst || 0) && d.attempts < loc.attempts);
+        if (stale) { cloud.snap.set(d.id, dj); cloudSoon(300, false); continue; }
         for (const k of Object.keys(loc)) delete loc[k];
         Object.assign(loc, d);
       } else {
@@ -1648,8 +1718,12 @@
       if (x.x) { if (dnc.delete(x.p)) changed = true; cloud.dncSnap.delete(x.p); }
       else { if (!dnc.has(x.p)) { dnc.add(x.p); changed = true; } cloud.dncSnap.add(x.p); }
     }
+    const pcWas = settings.pcNumber;
     if (applyConfig(res.config)) changed = true;
-    obeyAdmin(res.pcs, false);
+    const pcNew = settings.pcNumber !== pcWas;
+    if (pcNew) { showPc(); if (!running && !current) readyStatus(); }
+    obeyAdmin(res.pcs, pcNew);
+    assignPcs();
     cloud.since = res.now;
     if (changed) {
       try { localStorage.setItem(storeKey(), JSON.stringify({ leads, settings, sheets, dnc: [...dnc] })); } catch { /* ignore */ }
@@ -1661,12 +1735,12 @@
   async function cloudStart() {
     setOnline(true); $("syncState").textContent = "Connecting…";
     let res;
-    try { res = await Cloud.rpc("dialer_sync", { p_since: null, p_pc: settings.pcNumber, p_status: statusObj(), p_desired: null }); }
+    try { res = await syncCall(null, null); }
     catch (err) {
       if (err.signedOut || err.notAllowed) return authLost(err);
       setOnline(false, err); setTimeout(cloudStart, 10000); return;
     }
-    cloud.role = res.role; cloud.serverNow = res.now; applyRole();
+    cloud.role = res.role; setClock(res.now); applyRole();
     const srvSheets = res.sheets || [];
     const keepLocal = cloud.role === "admin" && !srvSheets.length && leads.length > 0; // first time: upload this PC's list
     const srvDnc = new Set((res.dnc || []).filter((x) => !x.x).map((x) => x.p));
@@ -1684,13 +1758,50 @@
     if (!applyConfig(res.config)) cloud.configSnap = cloud.role === "admin" ? "" : stable(configOf());
     obeyAdmin(res.pcs, true);
     // Anything this PC was mid-call on when it closed goes back in the queue.
-    leads.forEach((l) => { if (isMine(l) && ["dialing", "ringing", "live"].includes(l.status)) l.status = l.attempts >= settings.maxAttempts ? "noanswer" : "retry"; });
+    leads.forEach((l) => { if ((l.by ? isMine(l) : settings.pcNumber === 1) && ["dialing", "ringing", "live"].includes(l.status)) l.status = l.attempts >= settings.maxAttempts ? "noanswer" : "retry"; });
     cloud.since = res.now; cloud.started = true;
     setOnline(true);
     fillSettingsForm(); render(); renderAdmin(); syncButtons();
-    if (settings.pcNumber > settings.pcCount) setStatus("error", `This PC is number ${settings.pcNumber}, but the admin set ${settings.pcCount} PC${settings.pcCount === 1 ? "" : "s"}. Sign out and pick a number from 1 to ${settings.pcCount}.`);
-    else setStatus("idle", cloud.role === "admin" ? (leads.length ? "Ready. Press Start dialing, or start other PCs from All PCs." : "Press Add sheet to load customers for all PCs.") : (leads.length ? "Ready. Press Start dialing." : "Waiting for the admin to add customers."));
+    assignPcs();
+    showPc(); readyStatus();
     cloudCycle(true);
+  }
+
+  function showPc() { $("whoPc").textContent = settings.pcNumber ? "PC " + settings.pcNumber : "No PC number yet"; }
+  function readyStatus() {
+    const admin = cloud.role === "admin";
+    if (!settings.pcNumber) setStatus("error", "This login has no PC number yet. It gets one as soon as the admin's dialer is open.");
+    else setStatus("idle", admin ? (leads.length ? "Ready. Press Start dialing, or start other PCs from All PCs." : "Press Add sheet to load customers for all PCs.") : (leads.length ? "Ready. Press Start dialing." : "Waiting for the admin to add customers."));
+  }
+
+  // ---------- PC numbers: every login gets its own, by itself (done by the admin's dialer) ----------
+  function assignPcs() {
+    if (cloud.role !== "admin" || !cloud.started) return;
+    const old = settings.pcByUser || {}, next = {};
+    const me = myEmail();
+    const can = users.loaded ? users.rows.filter((u) => u.login && u.role).map((u) => u.email) : Object.keys(old);
+    if (me && !can.includes(me)) can.push(me);
+    can.forEach((e) => { if (old[e]) next[e] = old[e]; });       // a number never changes once given
+    [me, ...can].forEach((e) => {
+      if (!e || next[e]) return;
+      const taken = new Set(Object.values(next)); let n = 1;
+      while (taken.has(n)) n++;
+      next[e] = n;
+    });
+    // Calls belong on the PC where Start was pressed. The Zoom panel can hand them to another computer on the same
+    // Zoom login, so everyone is moved to "The Zoom app on each PC" once. The admin can still change it in Settings.
+    const move = !settings.ownPcCalls;
+    if (move) { settings.ownPcCalls = true; settings.callVia = "app"; fillSettingsForm(); }
+    if (move || stable(next) !== stable(old)) savePcs(next);
+  }
+  function savePcs(byUser) {
+    const had = settings.pcNumber;
+    settings.pcByUser = byUser;
+    refreshPc();
+    showPc();
+    if (had !== settings.pcNumber) cloud.lastDesiredAt = undefined;
+    if (!running && !current) readyStatus();
+    store.save(); render(); renderAdmin(); renderUsers(); maybeResume();
   }
 
   function authLost(err) {
@@ -1708,8 +1819,7 @@
     document.body.classList.toggle("role-admin", admin);
     document.body.classList.toggle("role-agent", !admin);
     $("whoRole").textContent = admin ? "Admin" : "Agent";
-    $("whoPc").textContent = "PC " + settings.pcNumber;
-    $("pcNumber").disabled = !admin;
+    showPc();
     // remembered on this PC so the right menu shows straight away next time (the database still decides what each login may do)
     try { localStorage.setItem("shd-role:" + myEmail(), cloud.role); } catch { /* ignore */ }
     if (!admin) setView("card");
@@ -1724,6 +1834,7 @@
   // ---------- admin panel: every PC at a glance, start/pause any of them ----------
   function adminCommand(pc, desired) {
     if (cloud.role !== "admin") return;
+    if (!pc) return;
     if (pc === settings.pcNumber) { if (desired === "run") start(true); else pause(true); }
     cloud.commands = cloud.commands.filter((c) => c.pc !== pc);
     cloud.commands.push({ pc, desired });
@@ -1732,9 +1843,8 @@
     renderAdmin();
     cloudSoon(100, true);
   }
-  // One link per PC: .../?pc=2 makes that browser PC 2.
-  let copiedPc = null, copiedTimer = null;
-  const pcLink = (pc) => location.href.split(/[?#]/)[0] + "?pc=" + pc;
+  // One link for everybody: the login decides the PC number.
+  const dialerLink = () => location.href.split(/[?#]/)[0];
   async function copyText(text) {
     try { await navigator.clipboard.writeText(text); return true; } catch { /* try the older way below */ }
     try {
@@ -1745,21 +1855,18 @@
       return ok;
     } catch { return false; }
   }
-  async function copyPcLink(pc) {
-    const ok = await copyText(pcLink(pc));
-    clearTimeout(copiedTimer);
-    copiedPc = ok ? pc : null;
-    if (ok) copiedTimer = setTimeout(() => { copiedPc = null; renderAdmin(); }, 2000);
-    else setStatus("wait", "Couldn't copy. The link for PC " + pc + " is: " + pcLink(pc));
-    renderAdmin();
-  }
+  $("btnCopyLink").addEventListener("click", async () => {
+    const ok = await copyText(dialerLink());
+    if (!ok) { setStatus("wait", "Couldn't copy. The link is: " + dialerLink()); return; }
+    $("btnCopyLink").textContent = "Copied";
+    setTimeout(() => { $("btnCopyLink").textContent = "Copy sign-in link"; }, 2000);
+  });
   function renderAdmin() {
     if (cloud.role !== "admin") return;
     const now = cloud.serverNow ? new Date(cloud.serverNow).getTime() : Date.now();
-    const max = Math.max(settings.pcCount, ...cloud.pcs.map((x) => x.pc), 1);
     const body = $("adminRows"); body.textContent = "";
     let online = 0, dialing = 0;
-    for (let pc = 1; pc <= max; pc++) {
+    for (const pc of allPcs()) {
       const row = cloud.pcs.find((x) => x.pc === pc) || { pc, status: {} };
       const st = row.status || {};
       const isMe = pc === settings.pcNumber;
@@ -1770,23 +1877,23 @@
       if (on && runningNow) dialing++;
       const tr = document.createElement("tr");
       const td = (t, cls) => { const c = document.createElement("td"); c.textContent = t; if (cls) c.className = cls; tr.appendChild(c); return c; };
-      td(isMe ? `PC ${pc} (this PC)` : `PC ${pc}`);
+      const pcCell = td(`PC ${pc}`); pcCell.style.whiteSpace = "nowrap"; pcCell.style.overflowWrap = "normal";
+      const whoCell = td(shortLogin(userOfPc(pc)) + (isMe ? " (you)" : ""), isMe ? "you" : "");
+      whoCell.style.whiteSpace = "normal"; whoCell.style.overflowWrap = "anywhere";
       const onCell = td(on ? "Online" : (seen ? "Offline" : "Not signed in yet"), on ? "on" : "off");
+      onCell.style.whiteSpace = "normal";
       onCell.title = seen ? "Last seen " + pacific(seen, { hour: "numeric", minute: "2-digit", second: "2-digit" }) + " Pacific time" : "";
       const want = row.pending || null;
       td(want ? (want === "run" ? "Starting…" : "Pausing…") : (on ? (runningNow ? "Dialing" : "Paused") : "—"), runningNow && on ? "run" : "");
       const live = isMe ? statusObj() : st;
       td(on ? (live.lead ? "On the line: " + live.lead : (live.text || "")) : "", "admin-now");
-      td(String(live.called ?? "—")); td(String(live.sales ?? "—")); td(String(live.left ?? "—"));
+      td(String(live.called ?? "—")); td(String(live.sales ?? "—"));
       const act = document.createElement("td"); act.className = "row-actions";
       const b1 = document.createElement("button"); b1.type = "button"; b1.className = "btn tiny primary"; b1.textContent = "Start";
       b1.disabled = runningNow && on; b1.addEventListener("click", () => adminCommand(pc, "run"));
       const b2 = document.createElement("button"); b2.type = "button"; b2.className = "btn tiny"; b2.textContent = "Pause";
       b2.disabled = !runningNow; b2.addEventListener("click", () => adminCommand(pc, "pause"));
-      const b3 = document.createElement("button"); b3.type = "button"; b3.className = "btn tiny ghost"; b3.textContent = copiedPc === pc ? "Copied" : "Copy link";
-      b3.title = `Copy the link for PC ${pc}. Opened on that PC, it sets and remembers the PC number.`;
-      b3.addEventListener("click", () => copyPcLink(pc));
-      act.append(b1, b2, b3); tr.appendChild(act);
+      act.append(b1, b2); tr.appendChild(act);
       body.appendChild(tr);
     }
     const sales = leads.filter((l) => l.sale).length;
@@ -1811,8 +1918,8 @@
   });
   $("cAnswered").addEventListener("click", () => finishAppCall(true));
   $("cNoAnswer").addEventListener("click", () => finishAppCall(false));
-  $("btnAllStart").addEventListener("click", () => { for (let pc = 1; pc <= settings.pcCount; pc++) adminCommand(pc, "run"); });
-  $("btnAllPause").addEventListener("click", () => { for (let pc = 1; pc <= Math.max(settings.pcCount, ...cloud.pcs.map((x) => x.pc)); pc++) adminCommand(pc, "pause"); });
+  $("btnAllStart").addEventListener("click", () => { allPcs().forEach((pc) => adminCommand(pc, "run")); });
+  $("btnAllPause").addEventListener("click", () => { allPcs().forEach((pc) => adminCommand(pc, "pause")); });
 
   // ---------- users (admin only): add people, change passwords and roles, remove them ----------
   // Agents type a plain username; the sign-in behind it is username@skyhigh.dialer.
@@ -1856,6 +1963,7 @@
       users.rows = Array.isArray(rows) ? rows : [];
       users.loaded = true;
       if (!quiet) usersMsg("");
+      assignPcs();
       return true;
     } catch (err) {
       usersMsg(userError(err), "bad");
@@ -1883,7 +1991,7 @@
 
   function pwRow(u, name, isMe, keep) {
     const tr = document.createElement("tr"); tr.className = "user-pw-row";
-    const cell = document.createElement("td"); cell.colSpan = 5;
+    const cell = document.createElement("td"); cell.colSpan = 6;
     const box = document.createElement("div"); box.className = "user-pw";
     const lab = document.createElement("label"); lab.htmlFor = "userPwInput";
     lab.textContent = isMe ? "Your new password" : `${u.login ? "New password" : "Password"} for ${name}`;
@@ -1945,6 +2053,8 @@
       });
       td(null).appendChild(sel);
 
+      const pc = pcOf(u.email);
+      td(pc ? "PC " + pc : "—", pc ? "" : "off");
       td(u.login ? "Yes" : "No password yet", u.login ? "on" : "off");
       td(u.last ? lastSignIn(u.last) : (u.login ? "Never" : "—"), u.last ? "" : "off");
 
@@ -1980,7 +2090,7 @@
     }
     if (users.loaded && !n) {
       const tr = document.createElement("tr"); const c = document.createElement("td");
-      c.colSpan = 5; c.className = "off"; c.textContent = "No users yet."; tr.appendChild(c); body.appendChild(tr);
+      c.colSpan = 6; c.className = "off"; c.textContent = "No users yet."; tr.appendChild(c); body.appendChild(tr);
     }
     if (keep && keep.focus) { const i = $("userPwInput"); if (i) i.focus(); }
   }
@@ -1998,6 +2108,7 @@
     const ok = await usersDo({ p_action: "save", p_email: email, p_password: pw, p_role: role },
       `Added ${name}. They sign in with "${name}" and the password you set.`);
     if (ok) {
+      if (pcOf(email)) usersMsg(`Added ${name} as PC ${pcOf(email)}. They open the normal dialer link and sign in with "${name}" and the password you set.`, "good");
       $("uLogin").value = ""; $("uPw").value = ""; $("uPw").type = "password"; $("uRole").value = "agent";
       const sh = $("userAddForm").querySelector(".pw-show"); if (sh) sh.textContent = "Show";
     }
@@ -2013,16 +2124,14 @@
   });
 
   // ---------- sign in ----------
-  // A link ending in ?pc=2 makes this browser PC 2 (one link per PC).
+  // Older links ended in ?pc=2. The login decides the number now, so that part is dropped.
   try {
-    const urlPc = parseInt(new URLSearchParams(location.search).get("pc"), 10);
-    if (urlPc >= 1 && urlPc <= 50) localStorage.setItem("shd-pc", String(urlPc));
+    if (new URLSearchParams(location.search).has("pc")) history.replaceState(null, "", location.pathname + location.hash);
+    localStorage.removeItem("shd-pc");
   } catch { /* ignore */ }
   function showLogin(msg) {
     $("login").hidden = false;
     document.body.classList.add("signed-out");
-    let pc = "1"; try { pc = localStorage.getItem("shd-pc") || "1"; } catch { /* ignore */ }
-    $("loginPc").value = pc;
     $("loginMsg").textContent = msg || "";
     $("loginMsg").className = msg ? "msg bad" : "msg";
     setTimeout(() => $("loginEmail").focus(), 50);
@@ -2033,8 +2142,6 @@
     $("loginMsg").className = "msg"; $("loginMsg").textContent = "Signing in…";
     try {
       await Cloud.signIn(toEmail($("loginEmail").value), $("loginPw").value); // "ali" -> ali@skyhigh.dialer
-      const pc = clamp($("loginPc").value, 1, 50, 1);
-      try { localStorage.setItem("shd-pc", String(pc)); } catch { /* ignore */ }
       $("loginPw").value = "";
       $("login").hidden = true; document.body.classList.remove("signed-out");
       await bootApp();
@@ -2054,9 +2161,7 @@
     $("login").hidden = true;
     document.body.classList.remove("signed-out");
     applySaved(await store.get());
-    let pc = settings.pcNumber;
-    try { pc = clamp(localStorage.getItem("shd-pc") || pc, 1, 50, 1); } catch { /* ignore */ }
-    settings.pcNumber = pc;
+    refreshPc();
     const who = shortLogin((Cloud.session && Cloud.session.email) || "");
     $("whoEmail").textContent = who;
     $("whoEmail").title = who;

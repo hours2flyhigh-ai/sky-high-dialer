@@ -2,7 +2,7 @@
 (function () {
   try {
     var t = localStorage.getItem("shd-theme");
-    if (/^(light|dark|sunrise|mint|ocean|plum)$/.test(t || "")) document.documentElement.setAttribute("data-theme", t);
+    if (/^(light|dark|sunrise|mint|ocean|plum|cocoa|cobalt|aubergine)$/.test(t || "")) document.documentElement.setAttribute("data-theme", t);
   } catch (e) { /* storage unavailable: follow the system setting */ }
   try {
     var s = localStorage.getItem("shd-side");
