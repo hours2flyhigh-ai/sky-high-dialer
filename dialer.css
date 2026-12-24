@@ -37,14 +37,6 @@
     color-scheme: dark;
   }
 }
-/* Sunrise: warm cream with a burnt-orange accent */
-[data-theme="sunrise"] {
-  --bg: #fbf3e7; --surface: #fffdf9; --line: #ecdcc6; --fg: #2b1d12; --muted: #775f4c;
-  --accent: #b93c0a; --accent-fg: #ffffff;
-  --live: #177a3c; --live-bg: #e2f3e4; --warn: #8f5609; --warn-bg: #fdebc6;
-  --bad: #b3222e; --bad-bg: #fde4e2; --row-hl: #fde9d3;
-  color-scheme: light;
-}
 /* Mint: soft green with a deep teal accent */
 [data-theme="mint"] {
   --bg: #edf6f1; --surface: #ffffff; --line: #d2e5da; --fg: #12261c; --muted: #51675a;
@@ -53,45 +45,23 @@
   --bad: #b42335; --bad-bg: #fde8eb; --row-hl: #d9f0e8;
   color-scheme: light;
 }
-/* Ocean: deep navy with a bright sky-blue accent */
-[data-theme="ocean"] {
-  --bg: #0b1622; --surface: #11202f; --line: #233a4e; --fg: #e3eef7; --muted: #8fa6ba;
-  --accent: #38bdf8; --accent-fg: #06202e;
-  --live: #4ade80; --live-bg: #0f3324; --warn: #fbbf24; --warn-bg: #3b2c0c;
-  --bad: #fb7185; --bad-bg: #40161f; --row-hl: #16324a;
+/* Neon Night: midnight purple, neon pink and cyan, with the sunset picture on the customer card */
+[data-theme="neon"] {
+  --bg: #0c0920; --surface: #140e2b; --line: #35285f; --fg: #f3eeff; --muted: #aba1d0;
+  --accent: #22e6f5; --accent-fg: #04161d;
+  --live: #45f0b2; --live-bg: #0c3036; --warn: #ffb65c; --warn-bg: #3a2418;
+  --bad: #ff6fa6; --bad-bg: #431133; --row-hl: #221a4a;
+  --box: #0a0718; --halo: #0a0718; --pink: #ff5fd2;
   color-scheme: dark;
 }
-/* Plum: dark purple with a soft violet accent */
-[data-theme="plum"] {
-  --bg: #17111f; --surface: #211830; --line: #3a2b50; --fg: #efe7f8; --muted: #a99bbd;
-  --accent: #c084fc; --accent-fg: #1c0b2e;
-  --live: #4ade80; --live-bg: #133024; --warn: #fbbf24; --warn-bg: #3a2a10;
-  --bad: #fb7185; --bad-bg: #42162a; --row-hl: #2e2146;
-  color-scheme: dark;
-}
-/* Cocoa: dark cocoa and cream with an aqua accent */
-[data-theme="cocoa"] {
-  --bg: #241009; --surface: #3a1d12; --line: #5c3829; --fg: #f3e4d0; --muted: #cbb09a;
-  --accent: #2ff0dc; --accent-fg: #0d2623;
-  --live: #6ee7a0; --live-bg: #1d3a24; --warn: #ffc65c; --warn-bg: #4d3208;
-  --bad: #ff9c94; --bad-bg: #5a1a18; --row-hl: #4c2a1c;
-  color-scheme: dark;
-}
-/* Cobalt: strong blue and ice with a hot pink accent */
-[data-theme="cobalt"] {
-  --bg: #0713a0; --surface: #0a1bc4; --line: #3a4be0; --fg: #eaf1ff; --muted: #b9c6ff;
-  --accent: #ff5fa3; --accent-fg: #24000f;
-  --live: #7dffb2; --live-bg: #063a5c; --warn: #ffd166; --warn-bg: #3b2f52;
-  --bad: #ffb3c4; --bad-bg: #5b0f55; --row-hl: #2233dd;
-  color-scheme: dark;
-}
-/* Aubergine: deep aubergine and lilac with an electric lime accent */
-[data-theme="aubergine"] {
-  --bg: #1f0b28; --surface: #2d1238; --line: #51305f; --fg: #e8daf8; --muted: #bba3cc;
-  --accent: #b0ff1a; --accent-fg: #1d2b00;
-  --live: #5eead4; --live-bg: #123a3a; --warn: #ffc65c; --warn-bg: #4a3010;
-  --bad: #ff94a8; --bad-bg: #5a1430; --row-hl: #421f50;
-  color-scheme: dark;
+/* Neon Sunset: bright pink to blue, with the same picture */
+[data-theme="sunset"] {
+  --bg: #fdeaf9; --surface: #fff5fd; --line: #e3b4e2; --fg: #1f1147; --muted: #6a4a86;
+  --accent: #a3148c; --accent-fg: #ffffff;
+  --live: #0b6b45; --live-bg: #d5f5e4; --warn: #8a4600; --warn-bg: #ffe6bd;
+  --bad: #b3163f; --bad-bg: #ffdce6; --row-hl: #f8d3f3;
+  --box: #fbdcf6; --halo: #fbdcf6; --pink: #b3148f;
+  color-scheme: light;
 }
 
 * { box-sizing: border-box; }
@@ -150,7 +120,8 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 var(-
 input[type="url"], input[type="text"], input[type="password"], input[type="email"], input[type="number"], textarea, select { font: inherit; width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
 textarea { font-family: var(--mono); font-size: 12px; resize: vertical; }
 select { width: auto; }
-.settings-grid { display: grid; grid-template-columns: max-content auto; gap: 10px 16px; align-items: center; justify-items: start; }
+.settings-grid { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 16px; align-items: center; justify-items: start; }
+.settings-grid select { max-width: 100%; }
 .hint { margin: 0; color: var(--muted); font-size: 12px; }
 .msg { margin: 0; font-weight: 600; font-size: 13px; }
 .msg.bad { color: var(--bad); }
@@ -323,10 +294,6 @@ body:not(.role-admin) [data-admin] { display: none !important; }
 .theme-sw { position: relative; flex: none; width: 36px; height: 24px; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
 .theme-sw::before { content: ""; position: absolute; left: 4px; top: 4px; width: 15px; bottom: 4px; border-radius: 3px; background: var(--surface); border: 1px solid var(--line); }
 .theme-sw::after { content: ""; position: absolute; right: 5px; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: var(--accent); }
-.theme-sw.auto { display: flex; background: none; }
-.theme-sw.auto::before, .theme-sw.auto::after { content: none; }
-.theme-sw.auto > span { flex: 1; position: relative; background: var(--bg); }
-.theme-sw.auto > span::after { content: ""; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--accent); }
 
 /* Users (v1.6): add, change password / role, remove. Admin only (its page is marked data-admin). */
 .users { display: flex; flex-direction: column; gap: 10px; }
@@ -438,3 +405,62 @@ html[data-side="rail"] .side-user { justify-content: center; padding: 8px 0 2px;
 .find-actions { justify-content: space-between !important; }
 .find-actions .hint { flex: 1 1 240px; }
 .find-actions .hint:empty { display: none; }
+
+/* Neon themes (v1.10): Neon Night and Neon Sunset share the picture (neon.svg), the glowing frame and the see-through phone */
+.detail-wrap { position: relative; display: flex; }
+.phone-box { flex: 1; min-height: 580px; display: flex; }
+:is([data-theme="neon"], [data-theme="sunset"]) .main { background: transparent; }
+:is([data-theme="neon"], [data-theme="sunset"]) .bar { background: transparent; }
+:is([data-theme="neon"], [data-theme="sunset"]) .status { flex: 0 1 auto; margin-right: auto; }
+:is([data-theme="neon"], [data-theme="sunset"]) .status[data-state="idle"] { background: var(--warn-bg); border-color: var(--warn); color: var(--warn); }
+:is([data-theme="neon"], [data-theme="sunset"]) .status[data-state="idle"] .dot { background: var(--warn); }
+:is([data-theme="neon"], [data-theme="sunset"]) .btn.primary { background: #35ecf7; border-color: #35ecf7; color: #06202c; }
+:is([data-theme="neon"], [data-theme="sunset"]) .bar .btn.primary { box-shadow: 0 0 18px rgba(53, 236, 247, .45); }
+:is([data-theme="neon"], [data-theme="sunset"]) .card { border: 2px solid transparent; }
+:is([data-theme="neon"], [data-theme="sunset"]) .card:not(.card-empty) { padding: 18px 20px; }
+:is([data-theme="neon"], [data-theme="sunset"]) .detail-wrap { border-radius: 10px; box-shadow: 0 0 16px rgba(34, 230, 245, .38); }
+:is([data-theme="neon"], [data-theme="sunset"]) .detail-box { border-color: #2bdcf0; text-shadow: 0 0 3px var(--halo), 0 0 3px var(--halo), 0 0 7px var(--halo), 0 0 7px var(--halo);
+  background: linear-gradient(90deg, var(--box) 34%, color-mix(in srgb, var(--box) 82%, transparent) 48%, color-mix(in srgb, var(--box) 38%, transparent) 62%, transparent 78%), url("neon.svg?v=1.10.0") right center / cover no-repeat var(--box); }
+/* the bright corners of the frame */
+:is([data-theme="neon"], [data-theme="sunset"]) .detail-wrap::after { content: ""; position: absolute; inset: -2px; border-radius: 12px; pointer-events: none; border: 4px solid #2ff0ff;
+  mask: linear-gradient(#000 0 0) 0 0, linear-gradient(#000 0 0) 100% 0, linear-gradient(#000 0 0) 0 100%, linear-gradient(#000 0 0) 100% 100%; mask-size: 26px 26px; mask-repeat: no-repeat; }
+:is([data-theme="neon"], [data-theme="sunset"]) .cx-summary-h { color: var(--pink); }
+:is([data-theme="neon"], [data-theme="sunset"]) .login { background: linear-gradient(rgba(12, 9, 32, .35), rgba(12, 9, 32, .35)), url("neon.svg?v=1.10.0") center / cover; }
+/* Zoom's own page is white. Turned to a negative and laid over the panel as light, it takes on the theme's colours. */
+:is([data-theme="neon"], [data-theme="sunset"]) .phone-box { isolation: isolate; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; }
+:is([data-theme="neon"], [data-theme="sunset"]) .phone iframe { border: 0; border-radius: 0; background: #fff; filter: invert(1) hue-rotate(180deg) brightness(1.35); mix-blend-mode: screen; }
+/* when the card is narrow the picture steps back so the details stay easy to read */
+@container views (max-width: 760px) {
+  :is([data-theme="neon"], [data-theme="sunset"]) .detail-box { background: linear-gradient(90deg, var(--box) 45%, color-mix(in srgb, var(--box) 55%, transparent) 100%), url("neon.svg?v=1.10.0") right center / cover no-repeat var(--box); }
+}
+
+[data-theme="neon"] body { background: radial-gradient(900px 600px at 60% 0, #1d1145, transparent 70%), #0c0920; }
+[data-theme="neon"] .side { background: linear-gradient(180deg, #110b26, #0d0820); }
+[data-theme="neon"] .card { box-shadow: 0 0 22px rgba(255, 79, 216, .16);
+  background: linear-gradient(rgba(125, 95, 255, .06) 1px, transparent 1px) 0 0 / 34px 34px padding-box, linear-gradient(90deg, rgba(125, 95, 255, .06) 1px, transparent 1px) 0 0 / 34px 34px padding-box,
+    linear-gradient(#120c28, #120c28) padding-box, linear-gradient(115deg, #ff5fd2, #a45cff 45%, #29dcef) border-box; }
+[data-theme="neon"] .phone-box { background: linear-gradient(180deg, #1b1238, #120b29); }
+[data-theme="neon"] .phone-state { color: var(--live); }
+
+[data-theme="sunset"] body { background: linear-gradient(105deg, #ff8a72 0, #f9609f 26%, #d95fc6 48%, #9a68ea 70%, #5f86f3 100%) fixed; }
+[data-theme="sunset"] .bar { border-color: rgba(255, 255, 255, .35); }
+[data-theme="sunset"] .btn.ghost { background: var(--surface); }
+[data-theme="sunset"] .status[data-state="idle"] { background: #ffe3ac; border-color: #fff3d4; color: #6b3300; }
+[data-theme="sunset"] .status:not([data-state="idle"], [data-state="live"], [data-state="error"]) { background: var(--surface); }
+[data-theme="sunset"] .card { box-shadow: 0 0 24px rgba(255, 255, 255, .28);
+  background: linear-gradient(rgba(255, 255, 255, .22) 1px, transparent 1px) 0 0 / 34px 34px padding-box, linear-gradient(90deg, rgba(255, 255, 255, .22) 1px, transparent 1px) 0 0 / 34px 34px padding-box,
+    linear-gradient(120deg, #ffa0b4, #fb9fd6 50%, #cfa4f6) padding-box, linear-gradient(115deg, #ffd1f1, #ff7ad9 40%, #35ecf7) border-box; }
+[data-theme="sunset"] .cx-summary { background: rgba(255, 243, 252, .82); border-color: rgba(255, 255, 255, .7); }
+[data-theme="sunset"] .card-empty { color: #2a1450; }
+[data-theme="sunset"] .cx-time.off { color: #7a2c00; }
+[data-theme="sunset"] :is(.bar-meta, .phone-head, .phone-state, .phone-hint) { color: #150b3d; }
+[data-theme="sunset"] .sync[data-ok="0"] { color: #7d0a2a; }
+[data-theme="sunset"] .phone-box { background: linear-gradient(160deg, #7a3fc4, #4a4fc9 60%, #2f63c9); border-color: rgba(255, 255, 255, .55); }
+/* the menu on the left is dark pink, so it gets light text; the Theme list that opens from it stays light */
+[data-theme="sunset"] .side { --fg: #ffffff; --muted: #ffdcf3; --bg: rgba(255, 255, 255, .16); --row-hl: rgba(255, 255, 255, .24); --line: rgba(255, 255, 255, .28); --accent: #8ff6ff; --accent-fg: #06202c; --bad: #ffd7a8;
+  color: var(--fg); background: linear-gradient(180deg, #c8278f, #9a23b0 50%, #6a24bd); }
+[data-theme="sunset"] .nav.armed, [data-theme="sunset"] .nav.armed:hover { background: #ffd7a8; color: #4a1500; }
+[data-theme="sunset"] .theme-menu { --bg: #fdeaf9; --surface: #fff5fd; --line: #e3b4e2; --fg: #1f1147; --muted: #6a4a86; --accent: #a3148c; --row-hl: #f8d3f3; color: var(--fg); }
+.theme-sw[data-theme="neon"] { background: linear-gradient(100deg, #0c0920 45%, #7a1f8f, #ff4f9a); }
+.theme-sw[data-theme="sunset"] { background: linear-gradient(100deg, #ff8a72, #f9609f 45%, #5f86f3); }
+.theme-sw[data-theme="neon"]::after, .theme-sw[data-theme="sunset"]::after { background: #ffc566; }

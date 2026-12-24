@@ -1442,26 +1442,16 @@
 
   // ---------- theme: each PC picks its own colours (kept on that PC) ----------
   const THEMES = [
-    { id: "auto", name: "Auto", note: "Light or dark, like this PC" },
     { id: "light", name: "Light", note: "Clean white and blue" },
     { id: "dark", name: "Dark", note: "Easy on the eyes at night" },
-    { id: "sunrise", name: "Sunrise", note: "Warm cream and orange" },
     { id: "mint", name: "Mint", note: "Soft green and teal" },
-    { id: "ocean", name: "Ocean", note: "Deep navy and sky blue" },
-    { id: "plum", name: "Plum", note: "Dark purple and violet" },
-    { id: "cocoa", name: "Cocoa", note: "Dark cocoa, cream and aqua" },
-    { id: "cobalt", name: "Cobalt", note: "Cobalt blue, ice and hot pink" },
-    { id: "aubergine", name: "Aubergine", note: "Aubergine, lilac and electric lime" }
+    { id: "neon", name: "Neon Night", note: "Midnight purple, pink and cyan" },
+    { id: "sunset", name: "Neon Sunset", note: "Bright pink to blue" }
   ];
-  const themeNow = () => { const t = document.documentElement.dataset.theme; return THEMES.some((x) => x.id === t) ? t : "auto"; };
+  const themeNow = () => { const t = document.documentElement.dataset.theme; return THEMES.some((x) => x.id === t) ? t : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); }; // nothing picked yet: like this PC
   function setTheme(id) {
-    if (id === "auto" || !THEMES.some((x) => x.id === id)) {
-      delete document.documentElement.dataset.theme;
-      try { localStorage.removeItem("shd-theme"); } catch { /* ignore */ }
-    } else {
-      document.documentElement.dataset.theme = id;
-      try { localStorage.setItem("shd-theme", id); } catch { /* ignore */ }
-    }
+    document.documentElement.dataset.theme = id;
+    try { localStorage.setItem("shd-theme", id); } catch { /* ignore */ }
     syncThemeMenu();
   }
   function syncThemeMenu() {
@@ -1479,10 +1469,7 @@
     const b = document.createElement("button");
     b.type = "button"; b.className = "theme-opt"; b.dataset.pick = t.id; b.setAttribute("role", "menuitemradio");
     const sw = document.createElement("span"); sw.className = "theme-sw";
-    if (t.id === "auto") {
-      sw.classList.add("auto");
-      for (const half of ["light", "dark"]) { const h = document.createElement("span"); h.dataset.theme = half; sw.appendChild(h); }
-    } else sw.dataset.theme = t.id;
+    sw.dataset.theme = t.id;
     const nm = document.createElement("span"); nm.className = "theme-name"; nm.textContent = t.name;
     const note = document.createElement("small"); note.textContent = t.note; nm.appendChild(note);
     const tick = document.createElement("span"); tick.className = "theme-tick"; tick.setAttribute("aria-hidden", "true"); tick.textContent = "\u2713";
@@ -1563,7 +1550,7 @@
     const l = current ? leadById(current.leadId) : null;
     return { running, state: $("statusBox").dataset.state, text: $("statusText").textContent.slice(0, 120),
       lead: l ? (l.name || l.display) : "", called: mine.filter((x) => x.attempts > 0).length,
-      sales: mine.filter((x) => x.sale).length, left: candidates().length, v: "1.9.0", zoom: zoomLink + 1 };
+      sales: mine.filter((x) => x.sale).length, left: candidates().length, v: "1.10.0", zoom: zoomLink + 1 };
   }
   function setOnline(ok, err) {
     const el = $("syncState");
@@ -1719,7 +1706,9 @@
       else { if (!dnc.has(x.p)) { dnc.add(x.p); changed = true; } cloud.dncSnap.add(x.p); }
     }
     const pcWas = settings.pcNumber;
+    const numsWas = stable(settings.pcByUser || {});
     if (applyConfig(res.config)) changed = true;
+    if (stable(settings.pcByUser || {}) !== numsWas) renderUsers();
     const pcNew = settings.pcNumber !== pcWas;
     if (pcNew) { showPc(); if (!running && !current) readyStatus(); }
     obeyAdmin(res.pcs, pcNew);
@@ -1763,7 +1752,7 @@
     setOnline(true);
     fillSettingsForm(); render(); renderAdmin(); syncButtons();
     assignPcs();
-    showPc(); readyStatus();
+    showPc(); readyStatus(); renderUsers();
     cloudCycle(true);
   }
 

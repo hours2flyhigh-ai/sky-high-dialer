@@ -2,7 +2,9 @@
 (function () {
   try {
     var t = localStorage.getItem("shd-theme");
-    if (/^(light|dark|sunrise|mint|ocean|plum|cocoa|cobalt|aubergine)$/.test(t || "")) document.documentElement.setAttribute("data-theme", t);
+    // themes that were taken out in v1.10 fall back to the nearest one that is left
+    if (/^(ocean|plum|cocoa|cobalt|aubergine)$/.test(t || "")) t = "dark"; else if (t === "sunrise") t = "light";
+    if (/^(light|dark|mint|neon|sunset)$/.test(t || "")) document.documentElement.setAttribute("data-theme", t);
   } catch (e) { /* storage unavailable: follow the system setting */ }
   try {
     var s = localStorage.getItem("shd-side");
