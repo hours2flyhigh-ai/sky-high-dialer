@@ -501,7 +501,7 @@
     $("phoneCover").hidden = !cover;
     $("phoneCoverTitle").textContent = theirs ? (theirCall.pc ? `${pcName(theirCall.pc)} is on a call` : "Another PC is on a call") : "Zoom panel hidden";
     $("phoneCoverText").textContent = (theirs && theirCall.who ? `With ${theirCall.who}. ` : "") + (theirs ? "You can keep dialing here." : "Calls still go out from the Zoom app on this PC.");
-    $("phoneCoverSet").hidden = !theirs || auto === "on";
+    $("phoneCoverSet").hidden = true; // only from Settings: it needs a Zoom login of its own
     $("phoneToggle").textContent = cover ? "Show" : "Hide";
     const note = setup || (!cover && (!!other || theirs));
     $("phoneNote").hidden = !note;
@@ -549,8 +549,8 @@
   // it calls from the computer picked under Device in the panel. So each PC picks its own once, and the first call checks it.
   // "" = off, "setup" = pick the device, "test" = first call, did it ring here?, "on" = works
   // Off unless switched on for this PC in Settings: while PCs share one Zoom login, the panel can ring another computer,
-  // and one PC's call stops the other's from starting. (v1.12.1 uses a new name, so every PC goes back to off once.)
-  const AUTO_KEY = "shd-auto2";
+  // and one PC's call stops the other's from starting. (The name changed in v1.12.3, so every PC goes back to off once.)
+  const AUTO_KEY = "shd-auto3";
   let auto = "", autoAsk = false, autoWrong = false, picked = false;
   try { const a = localStorage.getItem(AUTO_KEY); if (a === "on" || a === "setup") auto = a; else if (a === "test") auto = "setup"; } catch { /* ignore */ }
   // Nothing is dialed through the panel until somebody here says this computer is picked under Device.
@@ -869,10 +869,26 @@
   }
   const hangUpWhere = () => (viaPanel() ? "the Zoom panel" : "the Zoom app");
 
+  // ---------- one dialing tab per computer ----------
+  // Two dialer tabs would both call from this PC's Zoom, and All PCs shows only one of them. The tab where Start was pressed
+  // last is the one that dials; the others stop. A pause stops every tab on this computer.
+  const tabs = (() => { try { return new BroadcastChannel("shd-tabs"); } catch { return null; } })();
+  const tellTabs = (what) => { try { if (tabs) tabs.postMessage({ what, sid: TAB }); } catch { /* ignore */ } };
+  const TAB = Math.random().toString(36).slice(2);
+  if (tabs) tabs.onmessage = (e) => {
+    const m = e.data || {};
+    if (m.sid === TAB) return;
+    if (m.what === "start" && current) { tellTabs("busy"); return; } // on a call here: this tab stays the one
+    if (!(running || countdown)) return;
+    if (m.what === "busy" && !current) { pause(true); setStatus("error", "Another dialer tab on this computer is on a call. Use that tab, or close it."); }
+    else if (m.what === "start") { pause(true); setStatus(current ? "live" : "idle", "Paused here: the dialer was started in another tab on this computer."); }
+    else if (m.what === "pause") pause(true);
+  };
   function start(fromCloud) {
     if (!leads.length) { if (cloud.role === "admin") setView("import"); setStatus("idle", cloud.role === "admin" ? "Add a sheet first." : "No customers yet. The admin adds the sheets."); return; }
     if (cloud.role && !settings.pcNumber) { readyStatus(); return; }
     if (needsPick()) return;
+    tellTabs("start");
     running = true; setView("card"); syncButtons();
     if (cloud.started) cloudSoon(200, true); // show it under All PCs
     if (current) { setStatus("live", "On a call. Dialing resumes after it ends."); return; }
@@ -881,6 +897,7 @@
   }
   function pause(fromCloud) {
     running = false; syncButtons();
+    if (fromCloud !== true) tellTabs("pause");
     if (cloud.started) cloudSoon(200, true);
     cancelCountdown(); undoUncalled();
     setStatus(current ? "live" : "idle", current ? "Paused. Finish this call; no new calls will start." : "Paused.");
@@ -1317,7 +1334,7 @@
     const ask = !!(appCall && current.needClick); // not called yet: nothing to answer
     $("cAnswered").hidden = $("cNoAnswer").hidden = $("cZoomTry").hidden = ask;
     if (!appCall) $("cZoomTry").hidden = true;
-    $("cZoomOpen").hidden = !appCall; $("cAuto").hidden = !appCall || !!auto;
+    $("cZoomOpen").hidden = !appCall; $("cAuto").hidden = true;
     $("cCallHead").textContent = ask ? "Ready to call:" : !appCall ? "The dialer moves on by itself when the call ends. If it doesn't:" : "Call open in the Zoom app. When it ends:";
     $("cZoomOpen").textContent = ask ? "Call now" : "Open in Zoom again";
     $("cZoomOpen").classList.toggle("primary", ask); $("cZoomOpen").classList.toggle("ghost", !ask);
@@ -1769,7 +1786,7 @@
     const l = current ? leadById(current.leadId) : null;
     return { running, state: $("statusBox").dataset.state, text: $("statusText").textContent.slice(0, 120),
       lead: l ? (l.name || l.display) : "", called: mine.filter((x) => x.attempts > 0).length,
-      sales: mine.filter((x) => x.sale).length, left: candidates().length, v: "1.12.2", zoom: zoomLink + 1 };
+      sales: mine.filter((x) => x.sale).length, left: candidates().length, v: "1.12.3", zoom: zoomLink + 1 };
   }
   function setOnline(ok, err) {
     const el = $("syncState");
@@ -2043,7 +2060,7 @@
   function adminCommand(pc, desired) {
     if (cloud.role !== "admin") return;
     if (!pc) return;
-    if (pc === settings.pcNumber) { if (desired === "run") start(true); else pause(true); }
+    if (pc === settings.pcNumber) { if (desired === "run") start(true); else pause(); }
     cloud.commands = cloud.commands.filter((c) => c.pc !== pc);
     cloud.commands.push({ pc, desired });
     const row = cloud.pcs.find((x) => x.pc === pc);
@@ -2100,7 +2117,7 @@
       const b1 = document.createElement("button"); b1.type = "button"; b1.className = "btn tiny primary"; b1.textContent = "Start";
       b1.disabled = runningNow && on; b1.addEventListener("click", () => adminCommand(pc, "run"));
       const b2 = document.createElement("button"); b2.type = "button"; b2.className = "btn tiny"; b2.textContent = "Pause";
-      b2.disabled = !runningNow; b2.addEventListener("click", () => adminCommand(pc, "pause"));
+      b2.disabled = !on; b2.addEventListener("click", () => adminCommand(pc, "pause"));
       act.append(b1, b2); tr.appendChild(act);
       body.appendChild(tr);
     }
