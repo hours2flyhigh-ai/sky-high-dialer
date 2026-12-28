@@ -554,6 +554,7 @@
   // reservation, wait long enough for any other PC's to land, then look again. Whoever is written there may call.
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   const RESERVE_WAIT_MS = 3000;
+  const RESERVE_SLOWEST_MS = 8000;
   async function reserve(lead, manual) {
     for (let i = 0; cloud.busy && i < 150; i++) await sleep(100);
     if (cloud.busy || !cloud.started) return "offline";
@@ -566,11 +567,13 @@
         const l = mine(); if (!l) return "taken";
         l.claim = { pc: settings.pcNumber, at: dbNow() };
         await cloudPush();
-        const slow = Date.now() - t0 > RESERVE_WAIT_MS * 0.9; // too slow to be sure: go round again
-        await sleep(RESERVE_WAIT_MS);
+        // On slow internet, wait longer before the last look, so a call another PC just started shows up here.
+        const took = Date.now() - t0;
+        if (took > RESERVE_SLOWEST_MS) continue; // far too slow to be sure: go round again
+        await sleep(took > RESERVE_WAIT_MS * 0.9 ? Math.max(RESERVE_WAIT_MS, took * 2.5) : RESERVE_WAIT_MS);
         await cloudPull();
         if (!mine()) return "taken";
-        if (!slow) { setOnline(true); return "ok"; }
+        setOnline(true); return "ok";
       }
       return "offline";
     } catch (err) {
@@ -608,8 +611,11 @@
     clearTimeout(watchdog);
     if (settings.callVia !== "panel") {
       // The Zoom app on this PC places the call, so it never goes to another PC's Zoom.
-      setStatus("dialing", `Calling ${lead.name || lead.display} in the Zoom app on this PC (try ${lead.attempts} of ${settings.maxAttempts}). When the call ends, press Answered or No answer.`);
-      openZoomApp(lead.phone);
+      if (canLaunch) launchCall(lead);
+      else {
+        current.needClick = true;
+        setStatus("error", `Click anywhere on this page to call ${lead.name || lead.display}. Chrome needs one click before each call.`);
+      }
       store.save(); render();
       return;
     }
@@ -627,6 +633,34 @@
 
   // ---------- calling through the Zoom app on this PC ----------
   let zoomLaunchAt = 0;
+  // Chrome opens the Zoom app only once per click or key press on this page, and silently ignores the rest.
+  // So when nobody has clicked since the last call, the dialer asks for a click instead of pretending to call.
+  let canLaunch = true;
+  function onUserInput(e) {
+    if (!e.isTrusted) return;
+    canLaunch = true;
+    if (!current || !current.needClick) return;
+    if (e.type === "keydown" && !["Enter", " "].includes(e.key)) return;
+    if (e.target.closest && e.target.closest("button, a, select, input")) return; // Pause, Skip and the rest keep their own job
+    const lead = leadById(current.leadId);
+    if (lead) { launchCall(lead); render(); }
+  }
+  document.addEventListener("click", onUserInput, true);
+  document.addEventListener("keydown", onUserInput, true);
+  function launchCall(lead) {
+    if (current) current.needClick = false;
+    setStatus("dialing", `Calling ${lead.name || lead.display} in the Zoom app on this PC (try ${lead.attempts} of ${settings.maxAttempts}). When the call ends, press Answered or No answer.`);
+    openZoomApp(lead.phone);
+  }
+  // Paused before the click: nobody was called, so the try doesn't count.
+  function undoUncalled() {
+    const lead = current && current.needClick && leadById(current.leadId);
+    if (!lead) return;
+    lead.attempts = Math.max(0, lead.attempts - 1);
+    lead.status = lead.attempts ? "retry" : "pending";
+    delete lead.claim; delete lead.by;
+    current = null; store.save();
+  }
   // Zoom versions differ in how they take a number from a link: some open without calling.
   // "Try another way" on the card moves to the next way, and each PC remembers the one that works there.
   const ZOOM_LINKS = [
@@ -639,7 +673,7 @@
   let zoomLink = 0;
   try { const z = parseInt(localStorage.getItem("shd-zoomlink"), 10); if (z >= 0 && z < ZOOM_LINKS.length) zoomLink = z; } catch { /* ignore */ }
   function openZoomApp(e164) {
-    zoomLaunchAt = Date.now();
+    zoomLaunchAt = Date.now(); canLaunch = false;
     const num = String(e164 || "").replace(/[^\d+]/g, "");
     try { window.location.href = ZOOM_LINKS[zoomLink](num); } catch { /* ignore */ }
   }
@@ -672,7 +706,7 @@
   function pause(fromCloud) {
     running = false; syncButtons();
     if (fromCloud !== true) cloudDesire("pause");
-    cancelCountdown();
+    cancelCountdown(); undoUncalled();
     setStatus(current ? "live" : "idle", current ? "Paused. Finish this call; no new calls will start." : "Paused.");
     render();
   }
@@ -1099,6 +1133,11 @@
     $("cDnc").onclick = () => toggleDnc(l);
     const appCall = settings.callVia !== "panel" && current && current.leadId === l.id;
     const cb = $("cCallBtns"); if (cb) cb.hidden = !appCall;
+    const ask = !!(appCall && current.needClick); // not called yet: nothing to answer
+    $("cAnswered").hidden = $("cNoAnswer").hidden = $("cZoomTry").hidden = ask;
+    $("cCallHead").textContent = ask ? "Ready to call:" : "Call open in the Zoom app. When it ends:";
+    $("cZoomOpen").textContent = ask ? "Call now" : "Open in Zoom again";
+    $("cZoomOpen").classList.toggle("primary", ask); $("cZoomOpen").classList.toggle("ghost", !ask);
     $("cSale").textContent = l.sale ? "Sale made ✓ (undo)" : "Sale made";
     $("cSale").classList.toggle("armed", !!l.sale);
     $("cSale").onclick = () => toggleSale(l);
@@ -1550,7 +1589,7 @@
     const l = current ? leadById(current.leadId) : null;
     return { running, state: $("statusBox").dataset.state, text: $("statusText").textContent.slice(0, 120),
       lead: l ? (l.name || l.display) : "", called: mine.filter((x) => x.attempts > 0).length,
-      sales: mine.filter((x) => x.sale).length, left: candidates().length, v: "1.10.0", zoom: zoomLink + 1 };
+      sales: mine.filter((x) => x.sale).length, left: candidates().length, v: "1.10.1", zoom: zoomLink + 1 };
   }
   function setOnline(ok, err) {
     const el = $("syncState");
@@ -1890,10 +1929,11 @@
     $("adminSum").textContent = `${online} online · ${dialing} dialing · ${called} called · ${sales} sale${sales === 1 ? "" : "s"}`;
     $("nPcs").textContent = `${online} online`;
   }
-  $("cZoomOpen").addEventListener("click", () => { const l = current && leadById(current.leadId); if (l) openZoomApp(l.phone); });
+  $("cZoomOpen").addEventListener("click", () => { const l = current && leadById(current.leadId); if (l) { launchCall(l); render(); } });
   $("cZoomTry").addEventListener("click", () => {
     const l = current && leadById(current.leadId);
     if (!l) return;
+    current.needClick = false; render();
     zoomLink = (zoomLink + 1) % ZOOM_LINKS.length;
     try { localStorage.setItem("shd-zoomlink", String(zoomLink)); } catch { /* ignore */ }
     setStatus("dialing", `Trying another way to open Zoom (${zoomLink + 1} of ${ZOOM_LINKS.length}). If Zoom calls ${l.name || l.display} now, this PC keeps using this way. If not, press it again.`);
