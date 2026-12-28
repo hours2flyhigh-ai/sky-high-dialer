@@ -1,4 +1,4 @@
-/* Bebo, the team's savage hype girl. The picture (mira.webp) is the owner's own design.
+/* Bebo, the team's savage hype girl. The picture (bebo.webp) is the owner's own design.
  * She only watches: nothing here starts, stops or changes a call, and she makes no sound.
  * Nothing going on: she walks along the bottom of the page. While this PC is dialing or on a call she stays by the menu on the left,
  * away from the customer's details, and keeps going there. She never blocks a button: a click on one goes through her. */
@@ -80,7 +80,9 @@
     ["Main sakht hoon, kyun ke tum behtar ho.", "I'm hard on you because you're better than this."],
     ["Uff, itna slow? Internet hai ya tum?", "Ugh, so slow. Is it the internet or you?"]
   ];
-  const EVERY_MS = 5000;
+  // She drops by, says one thing and goes. These are the seconds until she's back, one after the other, then from the start again.
+  const GAPS = [30, 60, 5, 45, 90, 20, 60, 10];
+  const STAY_MS = 14000, READ_MS = 11000;
   const SHOUT = ["BEBO SAYS DIAL!", "SALE KAR BC!", "KEEP DIALING!", "NO EXCUSES!", "WAKE UP!", "NEXT CALL. NOW!", "RING THAT BELL!", "CLOSE IT!", "STOP SCROLLING!", "UTHO! DIAL KARO!"];
   const TAP = ["Bebo ka dil mehnga hai. Sale lao.", "Haan, main Bebo. Ab dial karo!", "Bsdk, kitni sales hain?", "Gaari nahi leni tu ne, loru?", "Haath hatao, phone uthao.", "Aww, cute. Ab kaam karo.", "Dil chahiye? Pehle sale lao.", "Kiss? Close first, then we'll talk.", "Flirting won't pay your bills.", "Really? Me instead of the customer?", "Ugh, fine. One heart. Now dial.", "Bas? Itni himmat calls mein bhi dikhao."];
   const SALE = ["Bebo impress ho gayi! Yeh lo dil.", "Finally! Main to so gayi thi.", "SALE! Okay... thora impress hui.", "Oh, so you CAN close. Again!", "Not bad. Ab nakhray mat karna, next!", "Haan haan, zabardast. Ek aur lao!"];
@@ -93,12 +95,12 @@
 
   const box = document.createElement("div"); box.className = "mira"; box.hidden = true;
   const bubble = document.createElement("div"); bubble.className = "mira-say"; bubble.hidden = true;
-  const girl = document.createElement("button"); girl.type = "button"; girl.className = "mira-girl"; girl.tabIndex = -1; girl.setAttribute("aria-label", "Bebo"); girl.innerHTML = '<img class="mira-pic" src="mira.webp?v=1.12.6" width="721" height="906" alt="" draggable="false">';
+  const girl = document.createElement("button"); girl.type = "button"; girl.className = "mira-girl"; girl.tabIndex = -1; girl.setAttribute("aria-label", "Bebo"); girl.innerHTML = '<span class="mira-pic">' + ["l", "r", "body"].map((n) => `<img class="b-${n}" src="bebo-${n}.webp?v=1.12.7" alt="" draggable="false">`).join("") + "</span>";
   const shout = document.createElement("div"); shout.className = "mira-shout"; shout.hidden = true; shout.setAttribute("aria-hidden", "true");
   box.append(girl, bubble, shout); document.body.append(box);
 
   // ---------- where she is ----------
-  const RATIO = 721 / 906;
+  const RATIO = 480 / 915;
   const busy = () => !$("btnPause").hidden || ["dialing", "live"].includes($("statusBox").dataset.state) || !$("cCallBtns").hidden;
   let x = 0, y = 0, h = 0, zone = "";
   // The strip of floor she may use now: left, right, the floor and her height.
@@ -106,11 +108,11 @@
     const W = innerWidth, H = innerHeight, side = document.querySelector(".side").getBoundingClientRect(), phone = document.querySelector(".phone").getBoundingClientRect();
     if (busy() || calm.matches) {
       const foot = document.querySelector(".side-foot").getBoundingClientRect();
-      if (side.width > 150) return { zone: "menu", l: side.left + 4, r: side.right - 4, floor: foot.top + 1, h: Math.max(150, Math.min(215, foot.top * .36)) };
-      return { zone: "corner", l: W - 126, r: W - 4, floor: H + 4, h: 150 }; // small menu: the corner under the Zoom panel
+      if (side.width > 150) return { zone: "menu", l: side.left + 4, r: side.right - 4, floor: foot.top, h: Math.max(150, Math.min(220, foot.top * .37)) };
+      return { zone: "corner", l: W - 92, r: W - 4, floor: H - 2, h: 150 }; // small menu: the corner under the Zoom panel
     }
     const right = phone.left > side.right + 200 ? phone.left - 8 : W - 8; // the Zoom panel stays free
-    return { zone: "page", l: 8, r: right, floor: H + 6, h: Math.max(220, Math.min(400, H * .44)) };
+    return { zone: "page", l: 8, r: right, floor: H - 2, h: Math.max(190, Math.min(280, H * .32)) };
   }
   function put(nx, ny, secs, ease) {
     girl.style.setProperty("--dir", nx < x - 2 ? -1 : 1);
@@ -190,22 +192,34 @@
   }
   girl.addEventListener("mousedown", (e) => e.preventDefault()); // typing on the card keeps its place
   girl.addEventListener("click", () => {
-    const now = Date.now(); taps = taps.filter((t) => now - t < 4000); taps.push(now);
+    stay(9000); const now = Date.now(); taps = taps.filter((t) => now - t < 4000); taps.push(now);
     if (taps.length >= 7) { taps = []; face(["happy", "spin"], 3000); burst(30, ["heart", "star"], true); say(pick(SPAM), 3500); return; }
     const line = pick(TAP), kiss = /kiss/i.test(line) || Math.random() < .25;
     face(kiss ? ["wink"] : ["happy", pick(["jump", "spin", "pump"])], 2200); burst(kiss ? 8 : 14, Math.random() < .3 ? ["heart", "star"] : ["heart"]); say(line, 3500);
   });
-  window.addEventListener("shd-sale", () => { if (!on) return; face(["happy", "jump", "pump"], 4500); yell(pick(["SALE!", "KA-CHING!", "CLOSED IT!"])); burst(48, ["heart", "bit", "star", "bit"], true); say(pick(SALE), 6000); });
-  setInterval(() => {
-    if (!on || document.hidden || box.hidden || Date.now() < holdTill) return;
+  window.addEventListener("shd-sale", () => { if (!on) return; come(true); face(["happy", "jump", "pump"], 4500); yell(pick(["SALE!", "KA-CHING!", "CLOSED IT!"])); burst(48, ["heart", "bit", "star", "bit"], true); say(pick(SALE), 6000); });
+  let visitT, gap = 0;
+  function come(quiet) {
+    clearTimeout(visitT); if (!on) return;
+    if (document.hidden) { visitT = setTimeout(come, 3000); return; } // wait until somebody is looking
+    box.classList.remove("away"); stay(quiet ? 7000 : STAY_MS);
+    if (!quiet) setTimeout(() => { if (on && !box.classList.contains("away") && Date.now() > holdTill) quote(); }, 700);
+  }
+  function stay(ms) { clearTimeout(visitT); visitT = setTimeout(leave, ms); }
+  function leave() {
+    if (Date.now() < holdTill) { stay(holdTill - Date.now() + 500); return; }
+    box.classList.add("away"); bubble.hidden = shout.hidden = true;
+    visitT = setTimeout(come, GAPS[gap++ % GAPS.length] * 1000);
+  }
+  function quote() {
     if (!deck.length) deck = QUOTES.map((q) => [Math.random(), q]).sort((a, b) => a[0] - b[0]).map((e) => e[1]); // all of them once, then shuffle again
-    const [ur, en] = deck.pop(); say(ur, EVERY_MS + 1500, en);
+    const [ur, en] = deck.pop(); say(ur, READ_MS, en);
     const m = pick(["wink", "point", "pump"]); face([m], m === "pump" ? 2600 : 1600);
     if (m === "pump") { yell(pick(SHOUT)); burst(6, ["star"]); }
-  }, EVERY_MS);
+  }
 
   const btn = $("btnMira"), label = $("miraState");
   const sync = () => { label.textContent = on ? "On" : "Off"; btn.setAttribute("aria-pressed", String(on)); };
-  btn.addEventListener("click", () => { on = !on; try { localStorage.setItem("shd-mira", on ? "on" : "off"); } catch { /* ignore */ } sync(); move(Date.now()); if (on) { face(["wink"], 2000); say("Bebo is back. Miss kiya? Ab dial karo.", 3500); } });
-  sync(); move(Date.now());
+  btn.addEventListener("click", () => { on = !on; try { localStorage.setItem("shd-mira", on ? "on" : "off"); } catch { /* ignore */ } sync(); move(Date.now()); clearTimeout(visitT); if (on) { come(true); face(["wink"], 2000); say("Bebo is back. Miss kiya? Ab dial karo.", 3500); } });
+  sync(); move(Date.now()); come();
 })();
