@@ -14,7 +14,7 @@
 
   const ZOOM_ORIGIN = "https://applications.zoom.us";
   const ZOOM_URL = ZOOM_ORIGIN + "/integration/phone/embeddablephone/home?originDomain=" + encodeURIComponent(location.origin);
-  const DIAL_TIMEOUT_MS = 40000; // no word from Zoom after dialing -> stop and ask the user
+  const DIAL_TIMEOUT_MS = 12000; // no word from Zoom's panel after dialing -> use the Zoom app
 
   const $ = (id) => document.getElementById(id);
   // Chrome slows a page's own timers to a crawl while its tab is in the background. Timers in a worker keep running, so
@@ -553,13 +553,22 @@
   const AUTO_KEY = "shd-auto3";
   let auto = "", autoAsk = false, autoWrong = false, picked = false;
   try { const a = localStorage.getItem(AUTO_KEY); if (a === "on" || a === "setup") auto = a; else if (a === "test") auto = "setup"; } catch { /* ignore */ }
+  // PC 2 (the owner's) is the computer picked under Device in the panel, so it calls through the panel without a click unless it was
+  // switched off there. The other PCs keep to their own Zoom app: from the panel, their calls would ring on PC 2.
+  const PANEL_PC = 2;
+  let panelMisses = 0; // panel calls in a row that never rang
+  function autoDefault() {
+    let kept = ""; try { kept = localStorage.getItem(AUTO_KEY); } catch { /* ignore */ }
+    if (kept !== null || auto || current || settings.pcNumber !== PANEL_PC) return;
+    auto = "on"; $("autoHere").checked = true; syncHint(); syncPhone();
+  }
   // Nothing is dialed through the panel until somebody here says this computer is picked under Device.
   function needsPick() {
     if (auto !== "setup" || picked) return false;
     setStatus("error", "Not calling yet. On the right, pick this computer under Device, then press \"I picked this computer\".");
     syncPhone(); return true;
   }
-  const viaPanel = () => auto === "on" || auto === "test" || settings.callVia === "panel";
+  const viaPanel = () => panelMisses < 2 && (auto === "on" || auto === "test" || settings.callVia === "panel");
   function setAuto(to) {
     auto = to;
     if (to !== "test") autoAsk = false;
@@ -595,7 +604,7 @@
     if (!lead || !calleeMatches(d, lead)) { noteOther(d, false); return; }
     clearOther();
     clearTimeout(watchdog);
-    current.callId = d.callId || "yes";
+    current.callId = d.callId || "yes"; zoomRang();
     lead.status = "ringing";
     setStatus("dialing", `Ringing ${lead.name || lead.display} (try ${lead.attempts} of ${settings.maxAttempts})`);
     render();
@@ -608,7 +617,7 @@
     if (!lead || !calleeMatches(d, lead)) { noteOther(d, false); return; }
     clearOther();
     clearTimeout(watchdog);
-    current.callId = current.callId || d.callId || "yes";
+    current.callId = current.callId || d.callId || "yes"; zoomRang();
     current.connected = true;
     lead.status = "live";
     setStatus("live", `Connected: ${lead.name || lead.display}. Dialer waits until you hang up.`);
@@ -774,7 +783,7 @@
     lastLeadId = lead.id;
     current = { leadId: lead.id, callId: null, connected: false, startedAt: Date.now(), app: false };
     clearTimeout(watchdog);
-    if (auto === "setup") setAuto("test");
+    if (auto === "setup" && panelMisses < 2) setAuto("test");
     if (!viaPanel()) {
       current.app = true;
       // The Zoom app on this PC places the call, so it never goes to another PC's Zoom.
@@ -791,10 +800,12 @@
     if (auto === "test") { autoAsk = true; syncPhone(); }
     watchdog = setTimeout(() => {
       if (!current || current.leadId !== lead.id || lead.status !== "dialing") return;
-      lead.status = "error"; lead.result = "Zoom didn't start the call";
-      current = null; running = false; syncButtons();
-      if (auto === "test") setAuto("setup");
-      setStatus("error", "Zoom didn't start the call. Check that you're signed in on the right, then press Start.");
+      // The panel didn't call, so nobody was rung: use the Zoom app for this one.
+      panelMisses++;
+      if (auto === "test") { setAuto("setup"); picked = true; }
+      current.app = true;
+      if (canLaunch) launchCall(lead);
+      else { current.needClick = true; setStatus("error", `Zoom's panel didn't start the call. Click anywhere on this page to call ${lead.name || lead.display}.`); }
       store.save(); render();
     }, DIAL_TIMEOUT_MS);
     store.save(); render();
@@ -851,6 +862,39 @@
     zoomLaunchAt = Date.now(); canLaunch = false;
     const num = String(e164 || "").replace(/[^\d+]/g, "");
     try { window.location.href = ZOOM_LINKS[zoomLink](num); } catch { /* ignore */ }
+    watchZoom();
+  }
+  // Zoom can take the number and do nothing with it. When it hasn't rung after a few seconds, say so and offer "Call again",
+  // which hands the number over another way. The way that rings is kept for this PC.
+  let zoomTimer = null;
+  function watchZoom() {
+    clearTimeout(zoomTimer);
+    const c = current; if (!c) return;
+    c.stuck = false; (c.tried = c.tried || []).push(zoomLink); syncAgain();
+    if (settings.pcNumber !== PANEL_PC) return; // the other PCs stay as they were
+    zoomTimer = setTimeout(() => {
+      const l = current === c && leadById(c.leadId);
+      if (!l || c.callId || c.connected || c.needClick) return;
+      c.stuck = true; syncAgain();
+      setStatus("error", `Zoom isn't calling ${l.name || l.display}? Press Call again.`);
+    }, 8000);
+  }
+  const syncAgain = () => { $("btnAgain").hidden = !(current && current.stuck); };
+  function zoomRang() {
+    clearTimeout(zoomTimer);
+    if (current && !current.app) panelMisses = 0;
+    if (current && current.app) { current.stuck = false; try { localStorage.setItem("shd-zoomlink", String(zoomLink)); } catch { /* ignore */ } }
+  }
+  function callAgain() {
+    const l = current && leadById(current.leadId);
+    if (!l) return;
+    const ways = [0, 1, 4, 2, 3], left = ways.filter((w) => !current.tried.includes(w)); // the ones that call by themselves first
+    if (!left.length) current.tried = [];
+    zoomLink = left.length ? left[0] : 0;
+    try { localStorage.setItem("shd-zoomlink", String(zoomLink)); } catch { /* ignore */ }
+    current.needClick = false;
+    setStatus("dialing", `Calling ${l.name || l.display} again (way ${zoomLink + 1} of ${ZOOM_LINKS.length}). When the call ends, press Answered or No answer.`);
+    openZoomApp(l.phone); render();
   }
   // The agent tells the dialer how the call went (used when the Zoom panel isn't reporting calls).
   function finishAppCall(answered) {
@@ -935,7 +979,7 @@
     retry: "Will retry", noanswer: "No answer", skipped: "Skipped", error: "Error", blocked: "Not dialed", sale: "Sale made" };
 
   function render() {
-    syncPhone();
+    syncPhone(); syncAgain();
     const tbody = $("rows");
     tbody.textContent = "";
     $("empty").hidden = leads.length > 0;
@@ -1786,7 +1830,7 @@
     const l = current ? leadById(current.leadId) : null;
     return { running, state: $("statusBox").dataset.state, text: $("statusText").textContent.slice(0, 120),
       lead: l ? (l.name || l.display) : "", called: mine.filter((x) => x.attempts > 0).length,
-      sales: mine.filter((x) => x.sale).length, left: candidates().length, v: "1.12.7", zoom: zoomLink + 1 };
+      sales: mine.filter((x) => x.sale).length, left: candidates().length, v: "1.12.8", zoom: zoomLink + 1 };
   }
   function setOnline(ok, err) {
     const el = $("syncState");
@@ -1992,7 +2036,7 @@
     cloudCycle(true);
   }
 
-  function showPc() { $("whoPc").textContent = settings.pcNumber ? "PC " + settings.pcNumber : "No PC number yet"; }
+  function showPc() { autoDefault(); $("whoPc").textContent = settings.pcNumber ? "PC " + settings.pcNumber : "No PC number yet"; }
   function readyStatus() {
     const admin = cloud.role === "admin";
     if (!settings.pcNumber) setStatus("error", "This login has no PC number yet. It gets one as soon as the admin's dialer is open.");
@@ -2127,15 +2171,8 @@
     $("nPcs").textContent = `${online} online`;
   }
   $("cZoomOpen").addEventListener("click", () => { const l = current && leadById(current.leadId); if (l) { launchCall(l); render(); } });
-  $("cZoomTry").addEventListener("click", () => {
-    const l = current && leadById(current.leadId);
-    if (!l) return;
-    current.needClick = false; render();
-    zoomLink = (zoomLink + 1) % ZOOM_LINKS.length;
-    try { localStorage.setItem("shd-zoomlink", String(zoomLink)); } catch { /* ignore */ }
-    setStatus("dialing", `Trying another way to open Zoom (${zoomLink + 1} of ${ZOOM_LINKS.length}). If Zoom calls ${l.name || l.display} now, this PC keeps using this way. If not, press it again.`);
-    openZoomApp(l.phone);
-  });
+  $("cZoomTry").addEventListener("click", callAgain);
+  $("btnAgain").addEventListener("click", callAgain);
   $("cCopyNum").addEventListener("click", async () => {
     const l = current && leadById(current.leadId);
     if (!l) return;
