@@ -17,6 +17,34 @@
   const DIAL_TIMEOUT_MS = 40000; // no word from Zoom after dialing -> stop and ask the user
 
   const $ = (id) => document.getElementById(id);
+  // Chrome slows a page's own timers to a crawl while its tab is in the background. Timers in a worker keep running, so
+  // the dialer goes on while you work in other tabs. Everything below uses these.
+  const { setTimeout, clearTimeout, setInterval } = (() => {
+    const own = { setTimeout: window.setTimeout.bind(window), clearTimeout: window.clearTimeout.bind(window), setInterval: window.setInterval.bind(window) };
+    try {
+      const code = "const t={};onmessage=(e)=>{const d=e.data;if(d.off){clearTimeout(t[d.id]);delete t[d.id];return}" +
+        "t[d.id]=d.rep?setInterval(()=>postMessage(d.id),d.ms):setTimeout(()=>{delete t[d.id];postMessage(d.id)},d.ms)}";
+      const worker = new Worker(URL.createObjectURL(new Blob([code], { type: "text/javascript" })));
+      const jobs = new Map(); let last = 0, dead = false;
+      worker.onmessage = (e) => { const j = jobs.get(e.data); if (!j) return; if (!j.rep) jobs.delete(e.data); j.fn(); };
+      const onPage = (id, j) => { j.own = j.rep ? own.setInterval(j.fn, j.ms) : own.setTimeout(() => { jobs.delete(id); j.fn(); }, j.ms); };
+      worker.onerror = () => { if (dead) return; dead = true; jobs.forEach((j, id) => onPage(id, j)); }; // no worker here: use the page's timers
+      const add = (fn, ms, rep) => {
+        const id = ++last, j = { fn, ms: ms || 0, rep }; jobs.set(id, j);
+        if (dead) onPage(id, j); else worker.postMessage({ id, ms: j.ms, rep });
+        return id;
+      };
+      return {
+        setTimeout: (fn, ms) => add(fn, ms, false), setInterval: (fn, ms) => add(fn, ms, true),
+        clearTimeout: (id) => { const j = jobs.get(id); if (!j) return; jobs.delete(id); if (j.own) own.clearTimeout(j.own); if (!dead) worker.postMessage({ id, off: true }); }
+      };
+    } catch { return own; }
+  })();
+  // Keep the screen on while this page is in front.
+  const stayAwake = () => { try { if (!document.hidden && navigator.wakeLock) navigator.wakeLock.request("screen").catch(() => {}); } catch { /* ignore */ } };
+  document.addEventListener("visibilitychange", stayAwake); stayAwake();
+  // Holding a lock tells Chrome not to freeze this page in the background.
+  try { navigator.locks.request("shd-awake-" + Math.random(), () => new Promise(() => {})).catch(() => {}); } catch { /* ignore */ }
   const setN = (id, n) => { $(id).textContent = n ? String(n) : ""; }; // the small count next to a menu name
   const iframe = $("zoom-embeddable-phone-iframe");
 
@@ -433,7 +461,7 @@
   const isInbound = (d) => String(d.direction || "").toLowerCase() === "inbound";
   const calleeMatches = (d, lead) => {
     const n = d.callee && (d.callee.phoneNumber || d.callee.number);
-    if (!n) return settings.callVia === "panel"; // calls from other PCs share this Zoom login: need the number to be sure
+    if (!n) return viaPanel(); // calls from other PCs share this Zoom login: need the number to be sure
     return last10(n) === last10(lead.phone);
   };
   const leadById = (id) => leads.find((l) => l.id === id);
@@ -441,8 +469,10 @@
   // ---------- calls that are on another PC ----------
   // Every PC shares one Zoom login, so Zoom's panel can show a call that another PC is on. Such a call never holds this
   // PC up, and it is covered here so nobody hangs it up by mistake.
+  const PANEL_HINT = "Sign in here once with your Zoom account. Calls are placed from this panel.";
+  const APP_HINT = "Calls are made by the Zoom app on this PC. Signing in here is optional: it lets the dialer see by itself when calls are answered or end.";
   let other = null; // the call in the panel that isn't this dialer's: { callId, num, inbound, pc, who, hide, show }
-  let phoneHidden = false;
+  let phoneHidden = false, peekId = null;
   try { phoneHidden = localStorage.getItem("shd-phonehidden") === "1"; } catch { /* ignore */ }
   const calleeNum = (d) => last10((d.callee && (d.callee.phoneNumber || d.callee.number)) || "");
   const sameCall = (d) => !!other && (d.callId ? other.callId === d.callId : !!other.num && other.num === calleeNum(d));
@@ -457,30 +487,53 @@
       const l = leads.find((x) => last10(x.phone) === other.num && inCall(x) && x.by && x.by !== settings.pcNumber);
       if (l) { other.pc = l.by; other.who = l.name || l.display; }
     }
-    const theirs = !!(other && (other.pc || other.hide));
-    const cover = phoneHidden || (theirs && !other.show);
+    // Just opened, or Zoom hasn't said anything: the shared list still knows who is on a call right now.
+    let busy = null;
+    if (!other && auto !== "on" && !(current && current.callId)) {
+      const l = leads.find((x) => inCall(x) && x.by && x.by !== settings.pcNumber && x.claim && dbNow() - x.claim.at < 150000);
+      if (l) busy = { pc: l.by, who: l.name || l.display, id: l.id };
+    }
+    const theirCall = other && (other.pc || other.hide) ? other : busy;
+    const theirs = !!theirCall;
+    const peek = !!(theirCall && (theirCall === busy ? peekId === busy.id : other.show));
+    const setup = auto === "setup" || (auto === "test" && autoAsk);
+    const cover = !setup && (phoneHidden || (theirs && !peek));
     $("phoneCover").hidden = !cover;
-    $("phoneCoverTitle").textContent = theirs ? (other.pc ? `${pcName(other.pc)} is on a call` : "Another PC is on a call") : "Zoom panel hidden";
-    $("phoneCoverText").textContent = (theirs && other.who ? `With ${other.who}. ` : "") + (theirs ? "You can keep dialing here." : "Calls still go out from the Zoom app on this PC.");
+    $("phoneCoverTitle").textContent = theirs ? (theirCall.pc ? `${pcName(theirCall.pc)} is on a call` : "Another PC is on a call") : "Zoom panel hidden";
+    $("phoneCoverText").textContent = (theirs && theirCall.who ? `With ${theirCall.who}. ` : "") + (theirs ? "You can keep dialing here." : "Calls still go out from the Zoom app on this PC.");
+    $("phoneCoverSet").hidden = !theirs || auto === "on";
     $("phoneToggle").textContent = cover ? "Show" : "Hide";
-    const note = !cover && !!other;
+    const note = setup || (!cover && (!!other || theirs));
     $("phoneNote").hidden = !note;
+    $("phoneNoteNo").hidden = !(setup && autoAsk);
+    $("phoneNoteBtn").hidden = false;
+    if (setup) {
+      $("phoneNoteText").textContent = autoAsk ? "Did Zoom on this computer make the call?"
+        : (autoWrong ? "Then it's the other one: click Device below and pick the other computer in the list." : "One time on this PC: click Device below the keypad and pick this computer.") + " Then press Start dialing. If a call is showing, press Minimize first.";
+      $("phoneNoteBtn").textContent = "Yes"; $("phoneNoteBtn").hidden = !autoAsk;
+      return;
+    }
     if (note) {
-      $("phoneNoteText").textContent = theirs ? `This is ${other.pc ? pcName(other.pc) : "another PC"}'s call. Hanging up here ends it for them.`
-        : other.inbound ? "Incoming call. Is another PC taking it?" : "This call wasn't started by this dialer.";
+      $("phoneNoteText").textContent = theirs ? `${theirCall === busy ? "This may be" : "This is"} ${theirCall.pc ? pcName(theirCall.pc) : "another PC"}'s call. Hanging up here ends it for them.`
+        : other && other.inbound ? "Incoming call. Is another PC taking it?" : "This call wasn't started by this dialer.";
       $("phoneNoteBtn").textContent = theirs ? "Hide it" : "It's on another PC, keep dialing here";
     }
   }
   function showPhone(on) {
     phoneHidden = !on;
-    if (other) { other.show = on; }
+    if (other) other.show = on;
+    const l = on && leads.find((x) => inCall(x) && x.by && x.by !== settings.pcNumber);
+    peekId = l ? l.id : null;
     try { localStorage.setItem("shd-phonehidden", phoneHidden ? "1" : "0"); } catch { /* ignore */ }
     syncPhone();
   }
   $("phoneToggle").addEventListener("click", () => showPhone(!$("phoneCover").hidden));
   $("phoneCoverBtn").addEventListener("click", () => showPhone(true));
+  $("phoneCoverSet").addEventListener("click", () => autoOn(true));
+  $("phoneNoteNo").addEventListener("click", () => autoAnswer(false));
   $("phoneNoteBtn").addEventListener("click", () => {
-    if (!other) return;
+    if (auto === "test" && autoAsk) { autoAnswer(true); return; }
+    if (!other) { peekId = null; syncPhone(); return; }
     other.hide = true; other.show = false;
     if (other.inbound && inboundBusy) {
       inboundBusy = false;
@@ -490,6 +543,42 @@
     syncPhone();
   });
 
+  // ---------- calls that start by themselves, on this PC ----------
+  // Chrome opens the Zoom app only after a click, so with that a hidden tab can't call. Zoom's panel needs no click, but
+  // it calls from the computer picked under Device in the panel. So each PC picks its own once, and the first call checks it.
+  // "" = off, "setup" = pick the device, "test" = first call, did it ring here?, "on" = works
+  // Every PC starts at "setup". Only the switch in Settings turns it off.
+  let auto = "setup", autoAsk = false, autoWrong = false;
+  try { const a = localStorage.getItem("shd-auto"); if (a === "on" || a === "") auto = a; } catch { /* ignore */ }
+  const viaPanel = () => auto === "on" || auto === "test" || settings.callVia === "panel";
+  function setAuto(to) {
+    auto = to;
+    if (to !== "test") autoAsk = false;
+    try { localStorage.setItem("shd-auto", to); } catch { /* ignore */ }
+    $("autoHere").checked = !!to;
+    syncHint(); syncPhone();
+  }
+  function autoOn(on) {
+    autoWrong = false;
+    if (on) {
+      pause(true); setAuto("setup");
+      if (!current) setStatus("wait", "Under Device in the Zoom panel, pick this computer. Then press Start dialing.");
+    } else setAuto("");
+    render();
+  }
+  function autoAnswer(here) {
+    autoAsk = false; autoWrong = !here;
+    if (here) { setAuto("on"); if (running && !current) scheduleNext(); return; }
+    setAuto("setup"); pause(true);
+    setStatus("wait", "Under Device in the Zoom panel, pick the other computer in the list. Then press Start dialing.");
+  }
+  $("autoHere").addEventListener("change", () => autoOn($("autoHere").checked));
+  $("cAuto").addEventListener("click", () => autoOn(true));
+  function syncHint() {
+    $("phoneHint").textContent = auto ? "Calls start by themselves from the computer picked under Device in this panel, even while you're in another tab."
+      : settings.callVia === "panel" ? PANEL_HINT : APP_HINT;
+  }
+
   function onRinging(d) {
     if (sameCall(d) && other.hide) return;
     if (isInbound(d)) { noteOther(d, true); inboundBusy = true; cancelCountdown(); setStatus("wait", "Incoming call. Dialer is holding."); return; }
@@ -497,7 +586,7 @@
     if (!lead || !calleeMatches(d, lead)) { noteOther(d, false); return; }
     clearOther();
     clearTimeout(watchdog);
-    current.callId = d.callId;
+    current.callId = d.callId || "yes";
     lead.status = "ringing";
     setStatus("dialing", `Ringing ${lead.name || lead.display} (try ${lead.attempts} of ${settings.maxAttempts})`);
     render();
@@ -510,6 +599,7 @@
     if (!lead || !calleeMatches(d, lead)) { noteOther(d, false); return; }
     clearOther();
     clearTimeout(watchdog);
+    current.callId = current.callId || d.callId || "yes";
     current.connected = true;
     lead.status = "live";
     setStatus("live", `Connected: ${lead.name || lead.display}. Dialer waits until you hang up.`);
@@ -575,6 +665,7 @@
 
   function scheduleNext(gapMs) {
     cancelCountdown();
+    if (auto === "test" && autoAsk) { setStatus("wait", "Did Zoom on this computer make that call? Answer on the right to go on."); return; }
     const { lead, blocked } = pickNext();
     if (!lead) {
       running = false; if (view === "card") setView("leads"); syncButtons();
@@ -672,24 +763,28 @@
     lead.by = settings.pcNumber; lead.claim = myClaim();
     lead.status = "dialing";
     lastLeadId = lead.id;
-    current = { leadId: lead.id, callId: null, connected: false, startedAt: Date.now() };
+    current = { leadId: lead.id, callId: null, connected: false, startedAt: Date.now(), app: false };
     clearTimeout(watchdog);
-    if (settings.callVia !== "panel") {
+    if (auto === "setup") setAuto("test");
+    if (!viaPanel()) {
+      current.app = true;
       // The Zoom app on this PC places the call, so it never goes to another PC's Zoom.
       if (canLaunch) launchCall(lead);
       else {
         current.needClick = true;
-        setStatus("error", `Click anywhere on this page to call ${lead.name || lead.display}. Chrome needs one click before each call.`);
+        setStatus("error", `Ready to call ${lead.name || lead.display}. Press Call now on the card.`);
       }
       store.save(); render();
       return;
     }
     setStatus("dialing", `Dialing ${lead.name || lead.display} (try ${lead.attempts} of ${settings.maxAttempts})`);
     zoomPost({ type: "zp-make-call", number: lead.phone, autoDial: true, data: { number: lead.phone, autoDial: true } });
+    if (auto === "test") { autoAsk = true; syncPhone(); }
     watchdog = setTimeout(() => {
       if (!current || current.leadId !== lead.id || lead.status !== "dialing") return;
       lead.status = "error"; lead.result = "Zoom didn't start the call";
       current = null; running = false; syncButtons();
+      if (auto === "test") setAuto("setup");
       setStatus("error", "Zoom didn't start the call. Check that you're signed in on the right, then press Start.");
       store.save(); render();
     }, DIAL_TIMEOUT_MS);
@@ -763,7 +858,7 @@
     store.save(); render();
     if (running) afterCall(); else setStatus("idle", "Paused.");
   }
-  const hangUpWhere = () => (settings.callVia === "panel" ? "the Zoom panel" : "the Zoom app");
+  const hangUpWhere = () => (viaPanel() ? "the Zoom panel" : "the Zoom app");
 
   function start(fromCloud) {
     if (!leads.length) { if (cloud.role === "admin") setView("import"); setStatus("idle", cloud.role === "admin" ? "Add a sheet first." : "No customers yet. The admin adds the sheets."); return; }
@@ -803,7 +898,10 @@
   }
 
   // ---------- UI ----------
-  function setStatus(state, text) { $("statusBox").dataset.state = state; $("statusText").textContent = text; }
+  function setStatus(state, text) {
+    $("statusBox").dataset.state = state; $("statusText").textContent = text;
+    document.title = (state === "error" ? "(!) Needs you - " : state === "live" ? "On a call - " : "") + "Sky High Dialer"; // seen from other tabs
+  }
   function syncButtons() { $("btnStart").hidden = running; $("btnPause").hidden = !running; }
 
   const LABEL = { pending: "Not called", dialing: "Dialing", ringing: "Ringing", live: "On call", talked: "Answered",
@@ -1203,11 +1301,13 @@
     $("cDnc").textContent = onDnc ? "On Do Not Call (undo)" : "Do not call again";
     $("cDnc").classList.toggle("armed", onDnc);
     $("cDnc").onclick = () => toggleDnc(l);
-    const appCall = settings.callVia !== "panel" && current && current.leadId === l.id;
-    const cb = $("cCallBtns"); if (cb) cb.hidden = !appCall;
+    const mineNow = !!current && current.leadId === l.id, appCall = mineNow && !!current.app;
+    const cb = $("cCallBtns"); if (cb) cb.hidden = !mineNow;
     const ask = !!(appCall && current.needClick); // not called yet: nothing to answer
     $("cAnswered").hidden = $("cNoAnswer").hidden = $("cZoomTry").hidden = ask;
-    $("cCallHead").textContent = ask ? "Ready to call:" : "Call open in the Zoom app. When it ends:";
+    if (!appCall) $("cZoomTry").hidden = true;
+    $("cZoomOpen").hidden = !appCall; $("cAuto").hidden = !appCall || !!auto;
+    $("cCallHead").textContent = ask ? "Ready to call:" : !appCall ? "The dialer moves on by itself when the call ends. If it doesn't:" : "Call open in the Zoom app. When it ends:";
     $("cZoomOpen").textContent = ask ? "Call now" : "Open in Zoom again";
     $("cZoomOpen").classList.toggle("primary", ask); $("cZoomOpen").classList.toggle("ghost", !ask);
     $("cSale").textContent = l.sale ? "Sale made ✓ (undo)" : "Sale made";
@@ -1638,9 +1738,7 @@
     $("hoursGuard").checked = settings.hoursGuard;
     $("showSummary").checked = settings.showSummary !== false;
     $("callVia").value = settings.callVia === "panel" ? "panel" : "app";
-    $("phoneHint").textContent = settings.callVia === "panel"
-      ? "Sign in here once with your Zoom account. Calls are placed from this panel."
-      : "Calls are made by the Zoom app on this PC. Signing in here is optional: it lets the dialer see by itself when calls are answered or end.";
+    $("autoHere").checked = !!auto; syncHint();
     }
 
   // ---------- online sync (admin + agent PCs) ----------
@@ -1660,7 +1758,7 @@
     const l = current ? leadById(current.leadId) : null;
     return { running, state: $("statusBox").dataset.state, text: $("statusText").textContent.slice(0, 120),
       lead: l ? (l.name || l.display) : "", called: mine.filter((x) => x.attempts > 0).length,
-      sales: mine.filter((x) => x.sale).length, left: candidates().length, v: "1.10.2", zoom: zoomLink + 1 };
+      sales: mine.filter((x) => x.sale).length, left: candidates().length, v: "1.11.0", zoom: zoomLink + 1 };
   }
   function setOnline(ok, err) {
     const el = $("syncState");
