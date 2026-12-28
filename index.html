@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sky High Dialer</title>
 <meta name="color-scheme" content="light dark">
-<link rel="stylesheet" href="dialer.css?v=1.11.0">
-<script src="theme.js?v=1.11.0"></script>
+<link rel="stylesheet" href="dialer.css?v=1.12.0">
+<link rel="stylesheet" href="mira.css?v=1.12.0">
+<script src="theme.js?v=1.12.0"></script>
 </head>
 <body class="signed-out">
 <svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
@@ -26,6 +27,7 @@
     <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 8.5V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7.5a2 2 0 002 2h2.5"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></symbol>
     <symbol id="i-restart" viewBox="0 0 24 24"><path d="M19.5 4.5V9H15"/><path d="M19.2 9A7.5 7.5 0 1018.7 15"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20C6 15.3 3.5 12.5 3.5 9c0-4.7 6-6.3 8.5-2 2.5-4.3 8.5-2.7 8.5 2 0 3.5-2.5 6.3-8.5 11z"/></symbol>
     <symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 010 17z" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-signout" viewBox="0 0 24 24"><path d="M10 4.5H7A2.5 2.5 0 004.5 7v10A2.5 2.5 0 007 19.5h3"/><path d="M15 15.5l3.5-3.5L15 8.5M18.5 12h-9"/></symbol>
   </defs>
@@ -83,6 +85,7 @@
       <button id="btnTheme" class="nav" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="themeMenu" title="Change the colours on this PC"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-theme"/></svg><span class="nav-label">Theme</span><span class="nav-n" id="themeNow"></span></button>
       <div class="theme-menu" id="themeMenu" role="menu" aria-label="Theme" hidden></div>
     </div>
+    <button id="btnMira" class="nav" type="button" title="Show or hide Mira on this PC"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-heart"/></svg><span class="nav-label">Mira</span><span class="nav-n" id="miraState"></span></button>
     <button id="btnSignOut" class="nav" type="button" title="Sign out of the dialer on this PC"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-signout"/></svg><span class="nav-label">Sign out</span></button>
     <div class="side-user" id="sideUser">
       <span class="avatar" id="whoInitial" aria-hidden="true"></span>
@@ -430,9 +433,10 @@
 </main>
 </div>
 
-<script src="states.js?v=1.11.0"></script>
-<script src="xlsx.js?v=1.11.0"></script>
-<script src="cloud.js?v=1.11.0"></script>
-<script src="dialer.js?v=1.11.0"></script>
+<script src="states.js?v=1.12.0"></script>
+<script src="xlsx.js?v=1.12.0"></script>
+<script src="cloud.js?v=1.12.0"></script>
+<script src="dialer.js?v=1.12.0"></script>
+<script src="mira.js?v=1.12.0"></script>
 </body>
 </html>
