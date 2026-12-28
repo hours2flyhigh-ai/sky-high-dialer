@@ -1,47 +1,86 @@
-/* Mira, the team's hype girl. An original character drawn for Sky High Dialer.
+/* Mira, the team's savage hype girl. The picture (mira.webp) is the owner's own design.
  * She only watches: nothing here starts, stops or changes a call, and she makes no sound.
  * Nothing going on: she walks along the bottom of the page. While this PC is dialing or on a call she stays by the menu on the left,
  * away from the customer's details, and keeps going there. She never blocks a button: a click on one goes through her. */
 (() => {
   "use strict";
-  const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 460" class="mira-svg" aria-hidden="true"><defs><linearGradient id="mH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c1448"/><stop offset=".55" stop-color="#6d2380"/><stop offset="1" stop-color="#ff5fae"/></linearGradient><linearGradient id="mB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4b2272"/><stop offset="1" stop-color="#7a2a8c"/></linearGradient><linearGradient id="mS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe2d2"/><stop offset="1" stop-color="#f9c6b0"/></linearGradient><linearGradient id="mL" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f3b8a2"/><stop offset=".45" stop-color="#ffdccb"/><stop offset="1" stop-color="#f3b8a2"/></linearGradient><linearGradient id="mE" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b0f5c"/><stop offset="1" stop-color="#a65cff"/></linearGradient><linearGradient id="mJ" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1a1436"/><stop offset=".5" stop-color="#332a60"/><stop offset="1" stop-color="#1a1436"/></linearGradient><linearGradient id="mK" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c81f6e"/><stop offset=".5" stop-color="#ff4fa3"/><stop offset="1" stop-color="#c81f6e"/></linearGradient></defs><g class="m-body"><g class="m-back"><path fill="url(#mH)" d="M100 14C70 13 60 38 62 66c1 26-8 44-14 66-7 26-2 50 8 72 2-10 6-16 10-20 0 12 4 22 12 30 1-14 6-24 12-32h20c6 8 11 18 12 32 8-8 12-18 12-30 4 4 8 10 10 20 10-22 15-46 8-72-6-22-15-40-14-66 2-28-8-53-38-52z"/><path fill="none" stroke="#ff9fd3" stroke-opacity=".55" stroke-width="2" stroke-linecap="round" d="M52 142c-4 18-4 32 1 46M148 142c4 18 4 32-1 46"/></g><g class="m-leg l1"><path fill="url(#mL)" d="M77 256c-3 26 1 46 5 64 2 9 1 16 0 25-2 20 2 38 4 62h9c1-22 5-42 4-62-1-9-1-16 0-25 2-20 2-42 1-64z"/><path fill="none" stroke="#e3a28b" stroke-opacity=".6" stroke-width="1.4" stroke-linecap="round" d="M85 333c3 2 7 2 10 0"/><path fill="#fbd0bd" d="M85.6 400h9.8v14h-9.8z"/><path fill="#c81f6e" d="M85 404c1 9 9 9 11 0 3 8 5 16 4 24-1 6-5 11-9 13-5-2-9-7-10-13-1-8 1-16 4-24z"/><path fill="#fff" opacity=".35" d="M85 424c0 6 2 9 4 11-3-1-5-5-6-9z"/></g><g class="m-leg l2"><path fill="url(#mL)" d="M123 256c3 26-1 46-5 64-2 9-1 16 0 25 2 20-2 38-4 62h-9c-1-22-5-42-4-62 1-9 1-16 0-25-2-20-2-42-1-64z"/><path fill="none" stroke="#e3a28b" stroke-opacity=".6" stroke-width="1.4" stroke-linecap="round" d="M105 333c3 2 7 2 10 0"/><path fill="#fbd0bd" d="M104.6 400h9.8v14h-9.8z"/><path fill="#ff4fa3" d="M115 404c-1 9-9 9-11 0-3 8-5 16-4 24 1 6 5 11 9 13 5-2 9-7 10-13 1-8-1-16-4-24z"/><path fill="#fff" opacity=".45" d="M106 424c0 6 2 9 4 11-3-1-5-5-6-9z"/></g><path fill="url(#mK)" d="M80 178c-8 18-13 34-12 52 1 16 4 30 8 44 16 4 32 4 48 0 4-14 7-28 8-44 1-18-4-34-12-52z"/><path fill="none" stroke="#8f1450" stroke-opacity=".6" stroke-width="1.6" stroke-linecap="round" d="M118 276l-6-34"/><path fill="#14102b" d="M79 176h42l2 10H77z"/><rect x="94" y="176" width="12" height="10" rx="2" fill="#ffd257"/><path fill="none" stroke="url(#mS)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" d="M66 176l12 10"/><path fill="none" stroke="#1a1436" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" d="M72 114C60 126 48 142 44 156c6 8 14 14 22 20"/><path fill="none" stroke="#ff4fa3" stroke-width="4" d="M62 182l8-12"/><path fill="url(#mS)" d="M93 78h14v18c0 5 7 8 18 11l-25 22-25-22c11-3 18-6 18-11z"/><path fill="#e59f88" opacity=".7" d="M93 84c5 5 9 5 14 0v7c-5 5-9 5-14 0z"/><path fill="#fff" d="M82 112c6 8 12 11 18 11s12-3 18-11l4 66H78z"/><path fill="url(#mJ)" d="M84 101c-12 3-22 7-23 16 4 14 10 24 14 33 3 10 5 18 4 28h17c0-26-4-54-12-77zM116 101c12 3 22 7 23 16-4 14-10 24-14 33-3 10-5 18-4 28h-17c0-26 4-54 12-77z"/><path fill="#ff4fa3" d="M84 101l-6 9 6 8-4 4 15 38c0-22-4-42-11-59zM116 101l6 9-6 8 4 4-15 38c0-22 4-42 11-59z"/><circle cx="100" cy="150" r="1.8" fill="#cbbfe8"/><circle cx="100" cy="162" r="1.8" fill="#cbbfe8"/><path fill="none" stroke="#ffd257" stroke-width="1.6" d="M91 99c4 8 14 8 18 0"/><path fill="#ff4fa3" d="M100 111c-3-2-4-4-4-5 0-2 3-3 4-1 1-2 4-1 4 1 0 1-1 3-4 5z"/><g class="m-arm"><path fill="none" stroke="#14102b" stroke-width="4" stroke-linecap="round" d="M156 146L184 40"/><path fill="none" stroke="#ffd257" stroke-width="4" stroke-linecap="round" d="M156 146l4-15"/><path fill="#ff2f7d" stroke="#fff" stroke-width="1.5" d="M187 42c-9-5-14-10-13-17 1-7 10-8 12-2 4-5 12-2 11 5-1 6-5 10-10 14z"/><path fill="none" stroke="#1a1436" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" d="M128 114c8 14 14 26 18 40 5-6 8-10 11-15"/><path fill="none" stroke="#ff4fa3" stroke-width="4" d="M150 132l13 9"/><path fill="url(#mS)" stroke="#e8a590" stroke-width=".8" d="M154 132c-3-5-2-11 3-13 5-2 11 0 12 5 1 6-2 11-7 13-3 1-6-1-8-5z"/><path fill="none" stroke="#dd9780" stroke-width="1.2" stroke-linecap="round" d="M160 121l7 2M159 126l8 2M160 131l6 1"/></g><g class="m-head"><path fill="url(#mS)" d="M78 50c0 20 5 30 13 37 6 5 12 5 18 0 8-7 13-17 13-37 0-18-8-27-22-27S78 32 78 50z"/><ellipse cx="85" cy="68" rx="4.5" ry="2.5" fill="#ff7f9c" opacity=".5"/><ellipse cx="115" cy="68" rx="4.5" ry="2.5" fill="#ff7f9c" opacity=".5"/><g class="m-eyes" transform="translate(100 58) scale(1.1 1.18) translate(-100 -58)"><g class="e-open"><path fill="#d47bd9" opacity=".55" d="M81 55c3-6 11-7 16-1zM119 55c-3-6-11-7-16-1z"/><path fill="#fff" d="M83 58c3-5 9-6 14 0-3 5-11 5-14 0zM117 58c-3-5-9-6-14 0 3 5 11 5 14 0z"/><ellipse cx="90.5" cy="57.8" rx="3.6" ry="4.2" fill="url(#mE)"/><ellipse cx="109.5" cy="57.8" rx="3.6" ry="4.2" fill="url(#mE)"/><circle cx="90.5" cy="58" r="1.6" fill="#16072e"/><circle cx="109.5" cy="58" r="1.6" fill="#16072e"/><circle cx="89.2" cy="56" r="1.3" fill="#fff"/><circle cx="108.2" cy="56" r="1.3" fill="#fff"/><path fill="none" stroke="#1d0a35" stroke-width="2.2" stroke-linecap="round" d="M79.5 55.500c4-5 12-6.5 17.5 1.500M120.5 55.500c-4-5-12-6.5-17.5 1.5"/><path fill="none" stroke="#1d0a35" stroke-width="1.5" stroke-linecap="round" d="M80 55l-3-2.500M82 53l-2.5-3M120 55l3-2.500M118 53l2.5-3"/></g><g class="e-shut" fill="none" stroke="#1d0a35" stroke-width="2.2" stroke-linecap="round"><path class="s-l" d="M82 59c3-5 12-5 15 0"/><path class="s-r" d="M103 59c3-5 12-5 15 0"/></g></g><path fill="none" stroke="#3d1a5c" stroke-width="1.7" stroke-linecap="round" d="M81 48c4-3 10-3.5 15-1M119 48c-4-3-10-3.5-15-1"/><path fill="none" stroke="#dc917b" stroke-width="1.3" stroke-linecap="round" d="M100 62l1.2 5-2 .8"/><g class="mo-smile"><path fill="#d81e5b" d="M89.5 72.500c4 1.7 6 1.2 8.3.6 1-.3 1.5.5 2.2.5s1.2-.8 2.2-.5c2.3.6 4.3 1.1 8.3-.6-2 6.5-6 9-10.5 9s-8.5-2.5-10.5-9z"/><path fill="#fff" d="M92.5 74.600c5 1.6 10 1.6 15 0-2 2.6-4.5 3.4-7.5 3.400s-5.5-.8-7.5-3.400z"/><path fill="none" stroke="#a8173f" stroke-width="1.1" stroke-linecap="round" d="M88.8 71.800l1.6 1M111.2 71.800l-1.6 1"/></g><g class="mo-open"><path fill="#d81e5b" d="M90 73c6 1.5 14 1.5 20 0-1 7-5 10-10 10s-9-3-10-10z"/><path fill="#fff" d="M92.5 74.800c5 1 10 1 15 0l-1 2.500c-4 .8-9 .8-13 0z"/></g><path class="mo-kiss" fill="#d81e5b" d="M100 80c-3-1-4.5-2.5-4-4 .7-1.6 3-1.6 4 0 1-1.6 3.3-1.6 4 0 .5 1.5-1 3-4 4z"/><path fill="url(#mB)" d="M103 17c-24-3-33 14-32 36 0 12 2 22 5 30 3-14 5-26 12-35 9-4 15-10 18-19 4 11 9 17 15 22 1 10 2 20 3 32 4-8 6-20 5-32-1-20-8-32-26-34z"/><path fill="none" stroke="#dc9bf0" stroke-opacity=".7" stroke-width="3" stroke-linecap="round" d="M79 40c4-9 11-14 20-15M110 26c6 2 10 6 13 12"/><path fill="none" stroke="#14102b" stroke-width="4.5" d="M73 56C70 26 82 12 100 12s30 14 27 44"/><path fill="none" stroke="#35ecf7" stroke-width="1.2" d="M75.5 46C76 26 84 14.5 100 14.500S124 26 124.5 46"/><rect x="68.5" y="50" width="9" height="17" rx="4.5" fill="#14102b"/><rect x="122.5" y="50" width="9" height="17" rx="4.5" fill="#14102b"/><rect x="70" y="54" width="3.5" height="9" rx="1.7" fill="#35ecf7"/><rect x="126.5" y="54" width="3.5" height="9" rx="1.7" fill="#35ecf7"/><path fill="none" stroke="#14102b" stroke-width="1.8" stroke-linecap="round" d="M72 66c1 8 6 13 14 14"/><circle cx="87" cy="80.2" r="2.2" fill="#ff4fa3"/><path fill="none" stroke="#ffd257" stroke-width="1.7" d="M76 70a4 4 0 100 8 4 4 0 000-8M124 70a4 4 0 100 8 4 4 0 000-8"/></g></g></svg>`;
   // [Roman Urdu, English]
   const QUOTES = [
-    ["Har \"no\" ke baad \"yes\" qareeb hai.", "Every \"no\" brings the \"yes\" closer."],
-    ["Chalo boss, ek aur sale!", "Come on boss, one more sale!"],
-    ["Himmat rakho, agli call wali hai.", "Stay strong, the next call is the one."],
-    ["Muskura ke baat karo, awaaz mein sunai deta hai.", "Smile when you talk. They can hear it."],
-    ["Pehle suno, phir samjhao.", "Listen first, then explain."],
-    ["Aaj ka din tumhara hai.", "Today is your day."],
-    ["Mehnat kabhi zaya nahi jati.", "Hard work never goes to waste."],
-    ["Ruko mat, record tootne wala hai.", "Don't stop, a record is about to break."],
-    ["Thakna mana hai, jeetna zaroori hai.", "Push past tired. Go for the win."],
-    ["Sabar aur follow-up, dono sale latay hain.", "Patience and follow-up both bring sales."],
-    ["Khud par yaqeen rakho.", "Believe in yourself."],
-    ["Ek achi call poora din badal deti hai.", "One good call changes the whole day."],
-    ["Jo dial karta hai, wohi close karta hai.", "The one who dials is the one who closes."],
-    ["Dil se baat karo, log yaad rakhtay hain.", "Speak from the heart. People remember it."],
-    ["Chhoti jeet bhi jeet hoti hai.", "A small win is still a win."],
-    ["Kal se behtar, bas itna kaafi hai.", "Better than yesterday is enough."],
-    ["Awaaz mein josh, dil mein sukoon.", "Energy in your voice, calm in your heart."],
-    ["Mushkil call tumhein mazboot banati hai.", "Tough calls make you stronger."],
-    ["Focus rakho, manzil saamne hai.", "Stay focused, the goal is right there."],
-    ["Tum closer ho, yaad rakhna.", "You're a closer. Remember that."],
-    ["Pani piyo, gehri saans lo, dial karo.", "Drink water, breathe, dial."],
-    ["Izzat do, bharosa kamao.", "Give respect, earn trust."],
-    ["Haar tab hai jab koshish chhor do.", "You only lose when you stop trying."],
-    ["Aaj ki mehnat, kal ki kamai.", "Today's effort is tomorrow's income."],
-    ["Team jeetay gi, hum sab jeetein ge.", "When the team wins, we all win."],
-    ["Sach bolo, sale khud aati hai.", "Be honest and the sales will follow."],
-    ["Ghabrao nahi, tumhein kaam aata hai.", "Don't worry, you know your job."],
-    ["Har subah naya mauqa hai.", "Every shift is a new chance."],
-    ["Aahista bolo, saaf bolo, jeet jao.", "Speak slow, speak clear, win."],
-    ["Main tum par fakhar karti hoon!", "I'm so proud of you!"]
+    ["Bsdk, kitni sales hain?", "How many sales have you even got?"],
+    ["Gaari nahi leni tu ne, loru?", "Don't you want that car, or what?"],
+    ["Gaari showroom mein hai, tu seat pe so raha hai.", "Your car's in the showroom. You're asleep in your chair."],
+    ["Kuttay, sale kar bc!", "Make a sale, you dog!"],
+    ["Sale kar bc, dekh kya raha hai?", "Make the sale! What are you staring at?"],
+    ["Abay uth, sher ban. Billi nahi.", "Get up. Be a lion, not a kitten."],
+    ["Dard abhi, ya pachtawa umar bhar.", "Pain now or regret for life. Choose."],
+    ["Koi bachane nahi aaye ga. Khud utho.", "Nobody is coming to save you. Get up."],
+    ["Gareebi aadat hai ya majboori? Aaj faisla karo.", "Is being broke your habit? Decide today."],
+    ["Jab tum sotay ho, koi tumhara sale le jata hai.", "While you sleep, someone takes your sale."],
+    ["Log tumhari kahani nahi, result yaad rakhtay hain.", "People forget your story. They remember results."],
+    ["Bahana bana lo ya paisa. Dono nahi.", "Make excuses or make money. Never both."],
+    ["Aag andar honi chahiye, AC bahar.", "Keep the fire inside and the AC outside."],
+    ["Jo dar gaya, woh salary pe mar gaya.", "The scared ones die waiting on a salary."],
+    ["Sau \"no\" khao, phir baat karna.", "Eat a hundred \"no\"s, then come talk to me."],
+    ["Mehnat chup chaap karo, shor commission kare ga.", "Work in silence. Let the commission make noise."],
+    ["Kamzor din mein hi asli closer pata chalta hai.", "Bad days show who the real closer is."],
+    ["Discipline motivation ka baap hai.", "Discipline is motivation's father."],
+    ["Tumhari maa ne haarne ke liye nahi paala.", "Your mother didn't raise you to lose."],
+    ["Ghar walon ki umeed ho tum. Dial karo.", "Your family is counting on you. Dial."],
+    ["Aaj ka aaram, kal ki sharmindagi.", "Today's comfort is tomorrow's shame."],
+    ["Zakhmi sher bhi shikar karta hai.", "Even a wounded lion hunts."],
+    ["Duniya ko farq nahi parta. Jeet ke dikhao.", "The world doesn't care. Win anyway."],
+    ["Pehli call mushkil, pachaswi khatarnak.", "The first call is hard. By the fiftieth, you're dangerous."],
+    ["Thak gaye? Theek hai. Ruk gaye? Sharam karo.", "Tired is fine. Stopping is shameful."],
+    ["Kismat unhi ki khulti hai jo darwaza torte hain.", "Luck opens for those who break the door."],
+    ["Jo hans rahe hain, unki building khareed lo.", "They laughed? Buy the building."],
+    ["Ek saal baad ya fakhar hoga ya pachtawa.", "A year from now it's pride or regret."],
+    ["Average rehna sab se mehnga shauq hai.", "Being average is the most expensive hobby."],
+    ["Bhook rakho. Pet bhara closer kisi kaam ka nahi.", "Stay hungry. A full closer is useless."],
+    ["Tumhara competition abhi dial kar raha hai.", "Your competition is dialing right now."],
+    ["Rona hai to jeet ke rona.", "If you must cry, cry after you win."],
+    ["Naam banao ya naam sunte raho.", "Make a name, or keep hearing other people's."],
+    ["Hosla toot jaye, usool nahi.", "Lose your mood, never your standards."],
+    ["Waqt sab ko milta hai, jigra kisi kisi ko.", "Everyone gets time. Few have the guts."],
+    ["Khamoshi se neeche gire the, shor se uthna.", "You fell quietly. Rise loud."],
+    ["Agli call pe apni taqdeer uthao.", "Pick up your future on the next call."],
+    ["Kal ka tum, aaj ke tum se jalna chahiye.", "Make yesterday's you jealous."],
+    ["Zero se start karna sharam nahi, zero pe rukna hai.", "Starting at zero is fine. Staying there isn't."],
+    ["Phone uthao, bahane nahi.", "Pick up the phone, not excuses."],
+    ["Chai thandi ho gayi, tum bhi?", "Your tea went cold. Did you too?"],
+    ["Itni khamoshi? Office hai ya qabristan?", "So quiet. Is this an office or a graveyard?"],
+    ["Sale khud chal ke nahi aaye gi, hero.", "The sale won't walk to you, hero."],
+    ["Ek \"no\" pe ro diye? Agla number milao.", "One \"no\" and you're crying? Next number."],
+    ["Seedhe baitho. Closer lago, customer nahi.", "Sit up. Look like a closer, not a customer."],
+    ["Mujhe ghoorna band karo, dial karo.", "Stop staring at me and dial."],
+    ["Script yaad hai ya woh bhi main bolun?", "Know your script, or should I say that too?"],
+    ["Neend aa rahi hai? Commission bhi so raha hai.", "Sleepy? So is your commission."],
+    ["Tum se tez to meri dadi dial karti hai.", "My grandma dials faster than you."],
+    ["Target dekh ke dar gaye?", "Did the target scare you?"],
+    ["Bohat aaram ho gaya, nawab sahib.", "Enough rest, your highness."],
+    ["Kal karoon ga? Kal bhi yehi bola tha.", "\"I'll do it tomorrow\"? You said that yesterday."],
+    ["Awaaz mein jaan daalo, robot ho kya?", "Put some life in that voice. Are you a robot?"],
+    ["Customer ko bolne do, tum radio nahi ho.", "Let the customer talk. You're not a radio."],
+    ["Phone kaat'ta nahi hai, uthao.", "The phone doesn't bite. Pick it up."],
+    ["Leaderboard pe naam hai ya chhutti pe ho?", "Is your name on the board, or are you on holiday?"],
+    ["Mood nahi hai? Bills ka mood hamesha hota hai.", "Not in the mood? Your bills always are."],
+    ["Itna sochtay ho, kabhi close bhi karo.", "So much thinking. Try closing sometime."],
+    ["Talent hai, bas susti us se zyada hai.", "You've got talent. You've got more laziness."],
+    ["Scroll band, dial shuru.", "Stop scrolling. Start dialing."],
+    ["Haar maan li? Itna sasta tha hosla?", "Giving up? Was your courage that cheap?"],
+    ["Mujhe impress karo. Abhi tak to nahi hue.", "Impress me. You haven't yet."],
+    ["Dosray PC wale tum pe hans rahe hain.", "The other PCs are laughing at you."],
+    ["Chalo, dikhao kya ho. Ya bas baatein?", "Show me what you've got. Or is it all talk?"],
+    ["Sale lao, phir attitude dikhana.", "Bring a sale, then show attitude."],
+    ["Break khatam. Tha hi kis baat ka?", "Break's over. What was it even for?"],
+    ["Tum kar saktay ho, isi liye to gussa aata hai.", "You can do this. That's why I'm mad."],
+    ["Main sakht hoon, kyun ke tum behtar ho.", "I'm hard on you because you're better than this."],
+    ["Uff, itna slow? Internet hai ya tum?", "Ugh, so slow. Is it the internet or you?"]
   ];
   const EVERY_MS = 5000;
-  const TAP = ["Hehe, love you too! Now go close one.", "Aww! Yeh dil aap ke liye.", "You got this, superstar!", "Kiss for luck! Mwah!", "Bas karo, sharma jaungi!", "Lucky tap! Next one says yes.", "Haye! Ab ek sale mere naam ki.", "Fighting! Let's gooo!"];
-  const SALE = ["SALE! You're on fire!", "Wohooo! Mubarak ho boss!", "That's my closer!", "Cha gaye ho! One more?", "Ka-ching! So proud of you!"];
-  const SPAM = ["Okay okay! Itna pyar? Now dial!", "I'm dizzy! Go make a sale.", "Save some love for the customers!"];
+  const SHOUT = ["SALE KAR BC!", "KEEP DIALING!", "NO EXCUSES!", "WAKE UP!", "NEXT CALL. NOW!", "RING THAT BELL!", "CLOSE IT!", "STOP SCROLLING!", "UTHO! DIAL KARO!"];
+  const TAP = ["Bsdk, kitni sales hain?", "Gaari nahi leni tu ne, loru?", "Haath hatao, phone uthao.", "Aww, cute. Ab kaam karo.", "Dil chahiye? Pehle sale lao.", "Kiss? Close first, then we'll talk.", "Flirting won't pay your bills.", "Really? Me instead of the customer?", "Ugh, fine. One heart. Now dial.", "Bas? Itni himmat calls mein bhi dikhao."];
+  const SALE = ["Finally! Main to so gayi thi.", "SALE! Okay... thora impress hui.", "Oh, so you CAN close. Again!", "Not bad. Ab nakhray mat karna, next!", "Haan haan, zabardast. Ek aur lao!"];
+  const SPAM = ["Click nahi, sale kar bc!", "Click click click... dial kab karoge?", "Do I look like a phone? Dial!", "Itne calls kiye hotay to ameer hotay."];
   const $ = (id) => document.getElementById(id);
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -50,11 +89,12 @@
 
   const box = document.createElement("div"); box.className = "mira"; box.hidden = true;
   const bubble = document.createElement("div"); bubble.className = "mira-say"; bubble.hidden = true;
-  const girl = document.createElement("button"); girl.type = "button"; girl.className = "mira-girl"; girl.tabIndex = -1; girl.setAttribute("aria-label", "Mira"); girl.innerHTML = SVG;
-  box.append(girl, bubble); document.body.append(box);
+  const girl = document.createElement("button"); girl.type = "button"; girl.className = "mira-girl"; girl.tabIndex = -1; girl.setAttribute("aria-label", "Mira"); girl.innerHTML = '<img class="mira-pic" src="mira.webp?v=1.12.5" width="721" height="906" alt="" draggable="false">';
+  const shout = document.createElement("div"); shout.className = "mira-shout"; shout.hidden = true; shout.setAttribute("aria-hidden", "true");
+  box.append(girl, bubble, shout); document.body.append(box);
 
   // ---------- where she is ----------
-  const RATIO = 220 / 460;
+  const RATIO = 721 / 906;
   const busy = () => !$("btnPause").hidden || ["dialing", "live"].includes($("statusBox").dataset.state) || !$("cCallBtns").hidden;
   let x = 0, y = 0, h = 0, zone = "";
   // The strip of floor she may use now: left, right, the floor and her height.
@@ -62,11 +102,11 @@
     const W = innerWidth, H = innerHeight, side = document.querySelector(".side").getBoundingClientRect(), phone = document.querySelector(".phone").getBoundingClientRect();
     if (busy() || calm.matches) {
       const foot = document.querySelector(".side-foot").getBoundingClientRect();
-      if (side.width > 150) return { zone: "menu", l: side.left + 4, r: side.right - 4, floor: foot.top + 2, h: Math.max(150, Math.min(230, foot.top * .36)) };
-      return { zone: "corner", l: W - 86, r: W - 6, floor: H - 4, h: 150 }; // small menu: the corner under the Zoom panel
+      if (side.width > 150) return { zone: "menu", l: side.left + 4, r: side.right - 4, floor: foot.top + 1, h: Math.max(150, Math.min(215, foot.top * .36)) };
+      return { zone: "corner", l: W - 126, r: W - 4, floor: H + 4, h: 150 }; // small menu: the corner under the Zoom panel
     }
     const right = phone.left > side.right + 200 ? phone.left - 8 : W - 8; // the Zoom panel stays free
-    return { zone: "page", l: 8, r: right, floor: H - 4, h: Math.max(170, Math.min(270, H * .3)) };
+    return { zone: "page", l: 8, r: right, floor: H + 6, h: Math.max(220, Math.min(400, H * .44)) };
   }
   function put(nx, ny, secs, ease) {
     girl.style.setProperty("--dir", nx < x - 2 ? -1 : 1);
@@ -79,7 +119,7 @@
   function side() {
     const f = floor(), w = h * RATIO, bw = 205, lo = f.zone === "menu" ? f.l : 6, hi = f.zone === "menu" ? f.r : innerWidth - 6;
     const left = Math.max(lo, Math.min(hi - bw, x + w / 2 - bw / 2));
-    bubble.style.left = left - x + "px"; bubble.style.setProperty("--tip", x + w * .45 - left + "px");
+    bubble.style.left = left - x + "px"; bubble.style.setProperty("--tip", x + w * .55 - left + "px");
   }
   let restT = 0;
   function move(now) {
@@ -87,7 +127,7 @@
     const f = floor(), first = box.hidden; box.hidden = false;
     const changed = f.zone !== zone || Math.abs(f.h - h) > 1 || Math.abs(f.floor - f.h - y) > 1;
     if (changed || first) {
-      const jump = zone && f.zone !== zone; zone = f.zone; h = f.h; box.style.height = h + "px"; box.style.width = h * RATIO + "px";
+      const jump = zone && f.zone !== zone; zone = f.zone; shout.hidden = true; h = f.h; box.style.height = h + "px"; box.style.width = h * RATIO + "px";
       const w = h * RATIO, nx = first || !jump ? Math.max(f.l, Math.min(f.r - w, first ? f.r - w : x)) : zone === "page" ? rnd(f.l + 230, Math.max(f.l + 231, f.r - w)) : rnd(f.l, f.r - w);
       put(nx, f.floor - h, first || calm.matches || !jump ? 0 : .7, "cubic-bezier(.4,0,.2,1)"); restT = now + 2500; return;
     }
@@ -119,8 +159,16 @@
     if (small) { const e = document.createElement("small"); e.textContent = small; bubble.append(e); } else holdTill = Date.now() + ms;
     side(); bubble.hidden = false; clearTimeout(sayT); sayT = setTimeout(() => { bubble.hidden = true; }, ms);
   }
-  const MOODS = ["happy", "wink", "jump", "point", "spin"];
+  const MOODS = ["happy", "wink", "jump", "point", "spin", "pump"];
   function face(cls, ms) { girl.classList.remove(...MOODS); void girl.offsetWidth; girl.classList.add(...cls); clearTimeout(faceT); faceT = setTimeout(() => girl.classList.remove(...MOODS), ms); }
+  // Big glowing words beside her. Only while she walks the page, never next to a customer's details during a call.
+  let shoutT;
+  function yell(text) {
+    if (zone !== "page") return;
+    const w = h * RATIO, right = x + w / 2 < innerWidth / 2;
+    shout.textContent = ""; for (const word of text.split(" ")) shout.append(Object.assign(document.createElement("b"), { textContent: word }), " ");
+    shout.className = "mira-shout " + (right ? "to-right" : "to-left"); shout.hidden = false; clearTimeout(shoutT); shoutT = setTimeout(() => { shout.hidden = true; }, 3400);
+  }
   const COLORS = ["#ff4fa3", "#ff86c3", "#ff2f6d", "#c86bff", "#35ecf7", "#ffd257"];
   const SHAPES = { heart: "M12 21C5 15 2 12 2 8c0-5 7-7 10-2 3-5 10-3 10 2 0 4-3 7-10 13z", star: "M12 2l3 7 7 .6-5.4 4.7L18.3 22 12 18l-6.3 4 1.7-7.7L2 9.6 9 9z", bit: "M8 4h8v16H8z" };
   function burst(n, kinds, big) {
@@ -141,17 +189,19 @@
     const now = Date.now(); taps = taps.filter((t) => now - t < 4000); taps.push(now);
     if (taps.length >= 7) { taps = []; face(["happy", "spin"], 3000); burst(30, ["heart", "star"], true); say(pick(SPAM), 3500); return; }
     const line = pick(TAP), kiss = /kiss/i.test(line) || Math.random() < .25;
-    face(kiss ? ["wink"] : ["happy", pick(["jump", "spin", "point"])], 2200); burst(kiss ? 8 : 14, Math.random() < .3 ? ["heart", "star"] : ["heart"]); say(line, 3500);
+    face(kiss ? ["wink"] : ["happy", pick(["jump", "spin", "pump"])], 2200); burst(kiss ? 8 : 14, Math.random() < .3 ? ["heart", "star"] : ["heart"]); say(line, 3500);
   });
-  window.addEventListener("shd-sale", () => { if (!on) return; face(["happy", "jump"], 4500); burst(48, ["heart", "bit", "star", "bit"], true); say(pick(SALE), 6000); });
+  window.addEventListener("shd-sale", () => { if (!on) return; face(["happy", "jump", "pump"], 4500); yell(pick(["SALE!", "KA-CHING!", "CLOSED IT!"])); burst(48, ["heart", "bit", "star", "bit"], true); say(pick(SALE), 6000); });
   setInterval(() => {
     if (!on || document.hidden || box.hidden || Date.now() < holdTill) return;
     if (!deck.length) deck = QUOTES.map((q) => [Math.random(), q]).sort((a, b) => a[0] - b[0]).map((e) => e[1]); // all of them once, then shuffle again
-    const [ur, en] = deck.pop(); say(ur, EVERY_MS + 1500, en); face([Math.random() < .25 ? "wink" : "point"], 1600);
+    const [ur, en] = deck.pop(); say(ur, EVERY_MS + 1500, en);
+    const m = pick(["wink", "point", "pump"]); face([m], m === "pump" ? 2600 : 1600);
+    if (m === "pump") { yell(pick(SHOUT)); burst(6, ["star"]); }
   }, EVERY_MS);
 
   const btn = $("btnMira"), label = $("miraState");
   const sync = () => { label.textContent = on ? "On" : "Off"; btn.setAttribute("aria-pressed", String(on)); };
-  btn.addEventListener("click", () => { on = !on; try { localStorage.setItem("shd-mira", on ? "on" : "off"); } catch { /* ignore */ } sync(); move(Date.now()); if (on) { face(["wink"], 2000); say("I'm back! Miss me?", 3500); } });
+  btn.addEventListener("click", () => { on = !on; try { localStorage.setItem("shd-mira", on ? "on" : "off"); } catch { /* ignore */ } sync(); move(Date.now()); if (on) { face(["wink"], 2000); say("Missed me? Obviously. Now dial.", 3500); } });
   sync(); move(Date.now());
 })();
