@@ -408,7 +408,15 @@ html[data-side="rail"] .side-user { justify-content: center; padding: 8px 0 2px;
 
 /* Neon themes (v1.10): Neon Night and Neon Sunset share the picture (neon.svg), the glowing frame and the see-through phone */
 .detail-wrap { position: relative; display: flex; }
-.phone-box { flex: 1; min-height: 580px; display: flex; }
+.phone-box { position: relative; flex: 1; min-height: 580px; display: flex; }
+.phone-head .phone-state { margin-left: auto; }
+.phone-head { gap: 10px; align-items: center; }
+.phone-cover { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center;
+  background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; }
+.phone-cover b { font-size: 16px; }
+.phone-cover span { color: var(--muted); max-width: 30ch; }
+.phone-cover[hidden], .phone-note[hidden] { display: none; }
+.phone-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; background: var(--warn-bg); color: var(--warn); font-size: 13px; font-weight: 600; }
 :is([data-theme="neon"], [data-theme="sunset"]) .main { background: transparent; }
 :is([data-theme="neon"], [data-theme="sunset"]) .bar { background: transparent; }
 :is([data-theme="neon"], [data-theme="sunset"]) .status { flex: 0 1 auto; margin-right: auto; }

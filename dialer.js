@@ -110,14 +110,20 @@
   const isMine = (l) => !!l.by && l.by === settings.pcNumber; // this PC called this customer last
   const byName = (l) => (l.by ? pcName(l.by) : "");
   const CLAIM_MS = 45000;
+  // Each open page has its own mark, so two windows on the same login don't dial the same customer either.
+  let SID = "";
+  try { SID = sessionStorage.getItem("shd-sid") || ""; } catch { /* ignore */ }
+  if (!SID) { SID = Math.random().toString(36).slice(2, 10); try { sessionStorage.setItem("shd-sid", SID); } catch { /* ignore */ } }
+  const myClaim = () => ({ pc: settings.pcNumber, at: dbNow(), sid: SID });
+  const otherWindow = (l) => !!(l.claim && l.claim.pc === settings.pcNumber && l.claim.sid && l.claim.sid !== SID);
   const dbNow = () => Date.now() + (cloud.skew || 0); // the database's clock, so PCs with a wrong clock still agree
   const inCall = (l) => ["dialing", "ringing", "live"].includes(l.status);
   // The other PC that is calling (or about to call) this customer right now, or 0.
   function takenBy(l) {
     const me = settings.pcNumber;
-    if (inCall(l) && l.by && l.by !== me) return l.by;
+    if (inCall(l) && l.by && (l.by !== me || otherWindow(l))) return l.by;
     const c = l.claim;
-    return c && c.pc !== me && dbNow() - c.at < CLAIM_MS ? c.pc : 0;
+    return c && (c.pc !== me || otherWindow(l)) && dbNow() - c.at < CLAIM_MS ? c.pc : 0;
   }
   const sheetOf = (l) => sheets.find((s) => s.id === l.sheet);
   const sheetActive = (l) => { const s = sheetOf(l); return !s || s.active; };
@@ -432,10 +438,64 @@
   };
   const leadById = (id) => leads.find((l) => l.id === id);
 
+  // ---------- calls that are on another PC ----------
+  // Every PC shares one Zoom login, so Zoom's panel can show a call that another PC is on. Such a call never holds this
+  // PC up, and it is covered here so nobody hangs it up by mistake.
+  let other = null; // the call in the panel that isn't this dialer's: { callId, num, inbound, pc, who, hide, show }
+  let phoneHidden = false;
+  try { phoneHidden = localStorage.getItem("shd-phonehidden") === "1"; } catch { /* ignore */ }
+  const calleeNum = (d) => last10((d.callee && (d.callee.phoneNumber || d.callee.number)) || "");
+  const sameCall = (d) => !!other && (d.callId ? other.callId === d.callId : !!other.num && other.num === calleeNum(d));
+  function noteOther(d, inbound) {
+    if (!sameCall(d)) other = { callId: d.callId, num: inbound ? "" : calleeNum(d), inbound };
+    if (cloud.started && !cloud.busy) cloudSoon(300, true); // find out which PC it is
+    syncPhone();
+  }
+  function clearOther(d) { if (other && (!d || sameCall(d))) { other = null; syncPhone(); } }
+  function syncPhone() {
+    if (other && !other.pc && other.num) {
+      const l = leads.find((x) => last10(x.phone) === other.num && inCall(x) && x.by && x.by !== settings.pcNumber);
+      if (l) { other.pc = l.by; other.who = l.name || l.display; }
+    }
+    const theirs = !!(other && (other.pc || other.hide));
+    const cover = phoneHidden || (theirs && !other.show);
+    $("phoneCover").hidden = !cover;
+    $("phoneCoverTitle").textContent = theirs ? (other.pc ? `${pcName(other.pc)} is on a call` : "Another PC is on a call") : "Zoom panel hidden";
+    $("phoneCoverText").textContent = (theirs && other.who ? `With ${other.who}. ` : "") + (theirs ? "You can keep dialing here." : "Calls still go out from the Zoom app on this PC.");
+    $("phoneToggle").textContent = cover ? "Show" : "Hide";
+    const note = !cover && !!other;
+    $("phoneNote").hidden = !note;
+    if (note) {
+      $("phoneNoteText").textContent = theirs ? `This is ${other.pc ? pcName(other.pc) : "another PC"}'s call. Hanging up here ends it for them.`
+        : other.inbound ? "Incoming call. Is another PC taking it?" : "This call wasn't started by this dialer.";
+      $("phoneNoteBtn").textContent = theirs ? "Hide it" : "It's on another PC, keep dialing here";
+    }
+  }
+  function showPhone(on) {
+    phoneHidden = !on;
+    if (other) { other.show = on; }
+    try { localStorage.setItem("shd-phonehidden", phoneHidden ? "1" : "0"); } catch { /* ignore */ }
+    syncPhone();
+  }
+  $("phoneToggle").addEventListener("click", () => showPhone(!$("phoneCover").hidden));
+  $("phoneCoverBtn").addEventListener("click", () => showPhone(true));
+  $("phoneNoteBtn").addEventListener("click", () => {
+    if (!other) return;
+    other.hide = true; other.show = false;
+    if (other.inbound && inboundBusy) {
+      inboundBusy = false;
+      if (running) maybeResume(); else if (!current) readyStatus();
+      render();
+    }
+    syncPhone();
+  });
+
   function onRinging(d) {
-    if (isInbound(d)) { inboundBusy = true; cancelCountdown(); setStatus("wait", "Incoming call. Dialer is holding."); return; }
+    if (sameCall(d) && other.hide) return;
+    if (isInbound(d)) { noteOther(d, true); inboundBusy = true; cancelCountdown(); setStatus("wait", "Incoming call. Dialer is holding."); return; }
     const lead = current && leadById(current.leadId);
-    if (!lead || !calleeMatches(d, lead)) return;
+    if (!lead || !calleeMatches(d, lead)) { noteOther(d, false); return; }
+    clearOther();
     clearTimeout(watchdog);
     current.callId = d.callId;
     lead.status = "ringing";
@@ -444,9 +504,11 @@
   }
 
   function onConnected(d) {
-    if (isInbound(d)) { inboundBusy = true; cancelCountdown(); setStatus("live", "On an incoming call. Dialer is holding."); return; }
+    if (sameCall(d) && other.hide) return;
+    if (isInbound(d)) { noteOther(d, true); inboundBusy = true; cancelCountdown(); setStatus("live", "On an incoming call. Dialer is holding."); return; }
     const lead = current && leadById(current.leadId);
-    if (!lead || !calleeMatches(d, lead)) return;
+    if (!lead || !calleeMatches(d, lead)) { noteOther(d, false); return; }
+    clearOther();
     clearTimeout(watchdog);
     current.connected = true;
     lead.status = "live";
@@ -455,7 +517,10 @@
   }
 
   function onEnded(d) {
+    const dismissed = sameCall(d) && other.hide;
+    clearOther(d);
     if (isInbound(d)) {
+      if (dismissed) return; // this PC had already gone back to work
       inboundBusy = false;
       if (!current) afterCall();
       return;
@@ -565,7 +630,7 @@
         const t0 = Date.now();
         await cloudPull();
         const l = mine(); if (!l) return "taken";
-        l.claim = { pc: settings.pcNumber, at: dbNow() };
+        l.claim = myClaim();
         await cloudPush();
         // On slow internet, wait longer before the last look, so a call another PC just started shows up here.
         const took = Date.now() - t0;
@@ -604,7 +669,7 @@
       return;
     }
     lead.attempts += 1;
-    lead.by = settings.pcNumber; lead.claim = { pc: settings.pcNumber, at: dbNow() };
+    lead.by = settings.pcNumber; lead.claim = myClaim();
     lead.status = "dialing";
     lastLeadId = lead.id;
     current = { leadId: lead.id, callId: null, connected: false, startedAt: Date.now() };
@@ -630,6 +695,12 @@
     }, DIAL_TIMEOUT_MS);
     store.save(); render();
   }
+
+  // While a call is on, say so once a minute. After a crash the customer is freed, but never during a real call.
+  setInterval(() => {
+    const l = current && !current.needClick && leadById(current.leadId);
+    if (l && cloud.started) { l.claim = myClaim(); store.save(); }
+  }, 60000);
 
   // ---------- calling through the Zoom app on this PC ----------
   let zoomLaunchAt = 0;
@@ -698,14 +769,14 @@
     if (!leads.length) { if (cloud.role === "admin") setView("import"); setStatus("idle", cloud.role === "admin" ? "Add a sheet first." : "No customers yet. The admin adds the sheets."); return; }
     if (cloud.role && !settings.pcNumber) { readyStatus(); return; }
     running = true; setView("card"); syncButtons();
-    if (fromCloud !== true) cloudDesire("run");
+    if (cloud.started) cloudSoon(200, true); // show it under All PCs
     if (current) { setStatus("live", "On a call. Dialing resumes after it ends."); return; }
     if (inboundBusy) { setStatus("wait", "Incoming call. Dialer is holding."); return; }
     scheduleNext(fromCloud === true ? undefined : 0);
   }
   function pause(fromCloud) {
     running = false; syncButtons();
-    if (fromCloud !== true) cloudDesire("pause");
+    if (cloud.started) cloudSoon(200, true);
     cancelCountdown(); undoUncalled();
     setStatus(current ? "live" : "idle", current ? "Paused. Finish this call; no new calls will start." : "Paused.");
     render();
@@ -739,6 +810,7 @@
     retry: "Will retry", noanswer: "No answer", skipped: "Skipped", error: "Error", blocked: "Not dialed", sale: "Sale made" };
 
   function render() {
+    syncPhone();
     const tbody = $("rows");
     tbody.textContent = "";
     $("empty").hidden = leads.length > 0;
@@ -1581,7 +1653,6 @@
   }
   const sheetsJson = (list) => stable(list.map((x) => ({ id: x.id, name: x.name, active: x.active !== false })));
   function configOf() { const c = { ...settings }; delete c.pcNumber; return c; }
-  function cloudDesire(d) { if (cloud.started) { cloud.desire = d; cloudSoon(200, true); } }
   function cloudChanged() { if (cloud.started) cloudSoon(600, false); }
   function cloudSoon(ms, pull) { clearTimeout(cloud.pushTimer); cloud.pushTimer = setTimeout(() => cloudCycle(pull), ms); }
   function statusObj() {
@@ -1589,7 +1660,7 @@
     const l = current ? leadById(current.leadId) : null;
     return { running, state: $("statusBox").dataset.state, text: $("statusText").textContent.slice(0, 120),
       lead: l ? (l.name || l.display) : "", called: mine.filter((x) => x.attempts > 0).length,
-      sales: mine.filter((x) => x.sale).length, left: candidates().length, v: "1.10.1", zoom: zoomLink + 1 };
+      sales: mine.filter((x) => x.sale).length, left: candidates().length, v: "1.10.2", zoom: zoomLink + 1 };
   }
   function setOnline(ok, err) {
     const el = $("syncState");
@@ -1786,7 +1857,7 @@
     if (!applyConfig(res.config)) cloud.configSnap = cloud.role === "admin" ? "" : stable(configOf());
     obeyAdmin(res.pcs, true);
     // Anything this PC was mid-call on when it closed goes back in the queue.
-    leads.forEach((l) => { if ((l.by ? isMine(l) : settings.pcNumber === 1) && ["dialing", "ringing", "live"].includes(l.status)) l.status = l.attempts >= settings.maxAttempts ? "noanswer" : "retry"; });
+    leads.forEach((l) => { if ((l.by ? isMine(l) : settings.pcNumber === 1) && inCall(l) && !(otherWindow(l) && dbNow() - l.claim.at < 150000)) l.status = l.attempts >= settings.maxAttempts ? "noanswer" : "retry"; });
     cloud.since = res.now; cloud.started = true;
     setOnline(true);
     fillSettingsForm(); render(); renderAdmin(); syncButtons();
