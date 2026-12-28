@@ -472,12 +472,12 @@
   const PANEL_HINT = "Sign in here once with your Zoom account. Calls are placed from this panel.";
   const APP_HINT = "Calls are made by the Zoom app on this PC. Signing in here is optional: it lets the dialer see by itself when calls are answered or end.";
   let other = null; // the call in the panel that isn't this dialer's: { callId, num, inbound, pc, who, hide, show }
-  let phoneHidden = false, peekId = null;
+  let phoneHidden = false, peekId = null, myCall = ""; // myCall: number of the call this dialer has going, also after Skip
   try { phoneHidden = localStorage.getItem("shd-phonehidden") === "1"; } catch { /* ignore */ }
   const calleeNum = (d) => last10((d.callee && (d.callee.phoneNumber || d.callee.number)) || "");
   const sameCall = (d) => !!other && (d.callId ? other.callId === d.callId : !!other.num && other.num === calleeNum(d));
   function noteOther(d, inbound) {
-    if (!sameCall(d)) other = { callId: d.callId, num: inbound ? "" : calleeNum(d), inbound };
+    if (!sameCall(d)) { other = { callId: d.callId, num: inbound ? "" : calleeNum(d), inbound, at: Date.now() }; setTimeout(() => syncPhone(), 5100); }
     if (cloud.started && !cloud.busy) cloudSoon(300, true); // find out which PC it is
     syncPhone();
   }
@@ -498,7 +498,11 @@
     const peek = !!(theirCall && (theirCall === busy ? peekId === busy.id : other.show));
     const setup = auto === "setup" || (auto === "test" && autoAsk);
     const mine = settings.pcNumber === PANEL_PC; // nothing about other PCs is shown here
-    const cover = !setup && (phoneHidden || (mine ? panelTaken && !panelFresh : theirs && !peek));
+    // Only this PC's own call can be touched here: while others are on calls, the panel opens for our call and is locked the rest of the time.
+    const own = !!myCall, others = mine && (othersCall() || !!(other && other.pc));
+    const lock = mine && !setup && !own && (others || !!(other && !other.inbound && Date.now() - other.at < 5000)); // new call: first see whose it is
+    const cover = !setup && (phoneHidden || (mine ? lock || (panelTaken && !panelFresh) : theirs && !peek));
+    $("phoneStrip").hidden = !(mine && own && others && !cover);
     $("phoneCover").hidden = !cover;
     $("phoneCoverTitle").textContent = theirs ? (theirCall.pc ? `${pcName(theirCall.pc)} is on a call` : "Another PC is on a call") : "Zoom panel hidden";
     $("phoneCoverText").textContent = (theirs && theirCall.who ? `With ${theirCall.who}. ` : "") + (theirs ? "You can keep dialing here." : "Calls still go out from the Zoom app on this PC.");
@@ -509,10 +513,11 @@
       const w = box.offsetWidth, h = box.offsetHeight, x = w / 2 + 79; // where Zoom draws Minimize
       box.style.clipPath = `path(evenodd, "M0 0H${w}V${h}H0Z M${x - 40} 304H${x + 40}V396H${x - 40}Z")`;
     } else box.style.clipPath = "";
-    $("phoneCoverBtn").hidden = $("phoneToggle").hidden = mine && panelTaken;
+    if (lock && !hole) { $("phoneCoverTitle").textContent = "Your call buttons show here"; $("phoneCoverText").textContent = "They open by themselves when your call starts."; }
+    $("phoneCoverBtn").hidden = $("phoneToggle").hidden = mine && (panelTaken || lock);
     $("phoneCoverSet").hidden = true; // only from Settings: it needs a Zoom login of its own
     $("phoneToggle").textContent = cover ? "Show" : "Hide";
-    const note = setup || (!cover && (mine ? !!other && other.inbound : !!other || theirs));
+    const note = setup || ((!cover || lock) && (mine ? !!other && other.inbound : !!other || theirs));
     $("phoneNote").hidden = !note;
     $("phoneNoteNo").hidden = !(setup && autoAsk);
     $("phoneNoteBtn").hidden = false;
@@ -651,7 +656,7 @@
     if (!lead || !calleeMatches(d, lead)) { noteOther(d, false); return; }
     clearOther();
     clearTimeout(watchdog);
-    current.callId = d.callId || "yes"; zoomRang();
+    current.callId = d.callId || "yes"; zoomRang(); myCall = last10(lead.phone); syncPhone();
     lead.status = "ringing";
     setStatus("dialing", `Ringing ${lead.name || lead.display} (try ${lead.attempts} of ${settings.maxAttempts})`);
     render();
@@ -664,7 +669,7 @@
     if (!lead || !calleeMatches(d, lead)) { noteOther(d, false); return; }
     clearOther();
     clearTimeout(watchdog);
-    current.callId = current.callId || d.callId || "yes"; zoomRang();
+    current.callId = current.callId || d.callId || "yes"; zoomRang(); myCall = last10(lead.phone); syncPhone();
     current.connected = true;
     lead.status = "live";
     setStatus("live", `Connected: ${lead.name || lead.display}. Dialer waits until you hang up.`);
@@ -673,6 +678,7 @@
 
   function onEnded(d) {
     const dismissed = sameCall(d) && other.hide;
+    if (!isInbound(d) && myCall && calleeNum(d) === myCall) { myCall = ""; syncPhone(); }
     if (panelPc() && panelTaken && !isInbound(d)) panelFree(900); // the other PC's call is over
     clearOther(d);
     if (isInbound(d)) {
@@ -944,7 +950,7 @@
       else if (answered || current.connected) { lead.status = "talked"; lead.result = "Answered"; }
       else { lead.result = "No answer"; lead.status = lead.attempts >= settings.maxAttempts ? "noanswer" : "retry"; }
     }
-    current = null;
+    current = null; myCall = ""; syncPhone();
     store.save(); render();
     if (running) afterCall(); else setStatus("idle", "Paused.");
   }
@@ -1867,7 +1873,7 @@
     const l = current ? leadById(current.leadId) : null;
     return { running, state: $("statusBox").dataset.state, text: $("statusText").textContent.slice(0, 120),
       lead: l ? (l.name || l.display) : "", called: mine.filter((x) => x.attempts > 0).length,
-      sales: mine.filter((x) => x.sale).length, left: candidates().length, v: "1.12.10", zoom: zoomLink + 1 };
+      sales: mine.filter((x) => x.sale).length, left: candidates().length, v: "1.12.11", zoom: zoomLink + 1 };
   }
   function setOnline(ok, err) {
     const el = $("syncState");

@@ -414,6 +414,8 @@ html[data-side="rail"] .side-user { justify-content: center; padding: 8px 0 2px;
 .phone-cover { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center;
   background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; }
 .phone-cover.hole { justify-content: flex-start; padding-top: 150px; }
+.phone-strip { position: absolute; left: 0; right: 0; top: 108px; height: 72px; display: grid; place-items: center; background: var(--surface); color: var(--muted); font-size: 13px; }
+.phone-strip[hidden] { display: none; }
 .phone-cover b { font-size: 16px; }
 .phone-cover span { color: var(--muted); max-width: 30ch; }
 .phone-cover[hidden], .phone-note[hidden] { display: none; }
