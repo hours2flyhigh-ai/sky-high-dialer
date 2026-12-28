@@ -501,8 +501,10 @@
     // Only this PC's own call can be touched here: while others are on calls, the panel opens for our call and is locked the rest of the time.
     const own = !!myCall, others = mine && (othersCall() || !!(other && other.pc));
     const lock = mine && !setup && !own && (others || !!(other && !other.inbound && Date.now() - other.at < 5000)); // new call: first see whose it is
-    const cover = !setup && (phoneHidden || (mine ? lock || (panelTaken && !panelFresh) : theirs && !peek));
-    $("phoneStrip").hidden = !(mine && own && others && !cover);
+    const pick = lock && panelMin && !panelUsed; // keypad view: only the other PCs' call bar is covered, Device can be picked
+    const cover = !setup && (phoneHidden || (mine ? (lock && !pick) || (panelTaken && !panelFresh) : theirs && !peek));
+    $("phoneStrip").hidden = !(mine && (own || pick) && others && !cover); $("phoneStrip").classList.toggle("bar", pick);
+    $("phoneDevice").hidden = !(lock && cover && !phoneHidden && !panelTaken && !running && !current);
     $("phoneCover").hidden = !cover;
     $("phoneCoverTitle").textContent = theirs ? (theirCall.pc ? `${pcName(theirCall.pc)} is on a call` : "Another PC is on a call") : "Zoom panel hidden";
     $("phoneCoverText").textContent = (theirs && theirCall.who ? `With ${theirCall.who}. ` : "") + (theirs ? "You can keep dialing here." : "Calls still go out from the Zoom app on this PC.");
@@ -543,6 +545,10 @@
   }
   $("phoneToggle").addEventListener("click", () => showPhone(!$("phoneCover").hidden));
   $("phoneCoverBtn").addEventListener("click", () => showPhone(true));
+  $("phoneDevice").addEventListener("click", () => { // open the panel again, the same way as after F5
+    if (current || running) return;
+    panelFresh = true; panelMin = panelUsed = false; zoomSeen = false; iframe.src = ZOOM_URL; checkPanel();
+  });
   $("phoneCoverSet").addEventListener("click", () => autoOn(true));
   $("phoneNoteNo").addEventListener("click", () => autoAnswer(false));
   $("phoneNoteBtn").addEventListener("click", () => {
@@ -572,24 +578,27 @@
   const PANEL_PC = 2;
   // Several PCs can be on different calls at once this way. One catch: opened (F5) while another PC is on a call, Zoom's panel shows that
   // call and won't start ours until it is minimized. So then everything but its Minimize button is covered, for that one press.
-  let panelTaken = true, panelFresh = true;
+  let panelTaken = true, panelFresh = true, panelMin = false, panelUsed = false; // panelMin: Minimize was pressed since it opened; panelUsed: it has made a call since
+  // Zoom's panel forgets the computer under Device each time it opens, so the first call after that leaves time to pick it.
+  const PICK_MS = 8000;
   const othersCall = () => leads.some((x) => inCall(x) && x.by && x.by !== settings.pcNumber && x.claim && dbNow() - x.claim.at < 150000);
   const panelPc = () => settings.pcNumber === PANEL_PC;
   function checkPanel() {
     if (settings.pcNumber !== PANEL_PC) return;
     if (panelFresh) { panelFresh = false; panelTaken = othersCall(); }
     else if (panelTaken && !othersCall() && (!current || current.waitMin)) { // that call is over: open the panel fresh
-      panelFresh = true; zoomSeen = false; iframe.src = ZOOM_URL; if (current) panelFree(4000); return;
+      panelFresh = true; zoomSeen = false; panelMin = panelUsed = false; iframe.src = ZOOM_URL; if (current) panelFree(PICK_MS); return;
     }
     syncPhone();
   }
   function panelFree(ms) { // the panel can call: start the call that was waiting for it
     panelTaken = false; syncPhone();
     const c = current;
+    if (c && c.waitMin) setStatus("dialing", `Check that Device on the right is this computer. Calling in ${ms / 1000} seconds.`);
     if (c && c.waitMin) setTimeout(() => { if (current === c && c.waitMin) panelCall(); }, ms);
   }
   // The covered panel leaves only Minimize to press, so focus going into it means it was pressed.
-  window.addEventListener("blur", () => setTimeout(() => { if (panelPc() && panelTaken && !panelFresh && document.activeElement === iframe) panelFree(900); }, 0));
+  window.addEventListener("blur", () => setTimeout(() => { if (panelPc() && panelTaken && !panelFresh && document.activeElement === iframe) { panelMin = true; panelFree(PICK_MS); } }, 0));
   function panelCall() {
     const c = current, lead = c && leadById(c.leadId);
     if (!lead) return;
@@ -656,7 +665,7 @@
     if (!lead || !calleeMatches(d, lead)) { noteOther(d, false); return; }
     clearOther();
     clearTimeout(watchdog);
-    current.callId = d.callId || "yes"; zoomRang(); myCall = last10(lead.phone); syncPhone();
+    current.callId = d.callId || "yes"; zoomRang(); myCall = last10(lead.phone); panelUsed = true; syncPhone();
     lead.status = "ringing";
     setStatus("dialing", `Ringing ${lead.name || lead.display} (try ${lead.attempts} of ${settings.maxAttempts})`);
     render();
@@ -669,7 +678,7 @@
     if (!lead || !calleeMatches(d, lead)) { noteOther(d, false); return; }
     clearOther();
     clearTimeout(watchdog);
-    current.callId = current.callId || d.callId || "yes"; zoomRang(); myCall = last10(lead.phone); syncPhone();
+    current.callId = current.callId || d.callId || "yes"; zoomRang(); myCall = last10(lead.phone); panelUsed = true; syncPhone();
     current.connected = true;
     lead.status = "live";
     setStatus("live", `Connected: ${lead.name || lead.display}. Dialer waits until you hang up.`);
@@ -679,7 +688,7 @@
   function onEnded(d) {
     const dismissed = sameCall(d) && other.hide;
     if (!isInbound(d) && myCall && calleeNum(d) === myCall) { myCall = ""; syncPhone(); }
-    if (panelPc() && panelTaken && !isInbound(d)) panelFree(900); // the other PC's call is over
+    if (panelPc() && panelTaken && !isInbound(d)) panelFree(PICK_MS); // the other PC's call is over
     clearOther(d);
     if (isInbound(d)) {
       if (dismissed) return; // this PC had already gone back to work
@@ -1873,7 +1882,7 @@
     const l = current ? leadById(current.leadId) : null;
     return { running, state: $("statusBox").dataset.state, text: $("statusText").textContent.slice(0, 120),
       lead: l ? (l.name || l.display) : "", called: mine.filter((x) => x.attempts > 0).length,
-      sales: mine.filter((x) => x.sale).length, left: candidates().length, v: "1.12.11", zoom: zoomLink + 1 };
+      sales: mine.filter((x) => x.sale).length, left: candidates().length, v: "1.12.12", zoom: zoomLink + 1 };
   }
   function setOnline(ok, err) {
     const el = $("syncState");
