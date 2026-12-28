@@ -509,8 +509,8 @@
     $("phoneNoteBtn").hidden = false;
     if (setup) {
       $("phoneNoteText").textContent = autoAsk ? "Did Zoom on this computer make the call?"
-        : (autoWrong ? "Then it's the other one: click Device below and pick the other computer in the list." : "One time on this PC: click Device below the keypad and pick this computer.") + " Then press Start dialing. If a call is showing, press Minimize first.";
-      $("phoneNoteBtn").textContent = "Yes"; $("phoneNoteBtn").hidden = !autoAsk;
+        : (autoWrong ? "Then it's the other one: click Device below and pick the other computer in the list." : "One time on this PC: click Device below the keypad and pick this computer.") + (picked ? " Now press Start dialing." : " If a call is showing, press Minimize first.");
+      $("phoneNoteBtn").textContent = autoAsk ? "Yes, this computer" : "I picked this computer"; $("phoneNoteBtn").hidden = !autoAsk && picked;
       return;
     }
     if (note) {
@@ -533,6 +533,7 @@
   $("phoneNoteNo").addEventListener("click", () => autoAnswer(false));
   $("phoneNoteBtn").addEventListener("click", () => {
     if (auto === "test" && autoAsk) { autoAnswer(true); return; }
+    if (auto === "setup") { picked = true; syncPhone(); if (!current) setStatus("wait", "Ready. Press Start dialing."); return; }
     if (!other) { peekId = null; syncPhone(); return; }
     other.hide = true; other.show = false;
     if (other.inbound && inboundBusy) {
@@ -547,19 +548,27 @@
   // Chrome opens the Zoom app only after a click, so with that a hidden tab can't call. Zoom's panel needs no click, but
   // it calls from the computer picked under Device in the panel. So each PC picks its own once, and the first call checks it.
   // "" = off, "setup" = pick the device, "test" = first call, did it ring here?, "on" = works
-  // Every PC starts at "setup". Only the switch in Settings turns it off.
-  let auto = "setup", autoAsk = false, autoWrong = false;
-  try { const a = localStorage.getItem("shd-auto"); if (a === "on" || a === "") auto = a; } catch { /* ignore */ }
+  // Off unless switched on for this PC in Settings: while PCs share one Zoom login, the panel can ring another computer,
+  // and one PC's call stops the other's from starting. (v1.12.1 uses a new name, so every PC goes back to off once.)
+  const AUTO_KEY = "shd-auto2";
+  let auto = "", autoAsk = false, autoWrong = false, picked = false;
+  try { const a = localStorage.getItem(AUTO_KEY); if (a === "on" || a === "setup") auto = a; else if (a === "test") auto = "setup"; } catch { /* ignore */ }
+  // Nothing is dialed through the panel until somebody here says this computer is picked under Device.
+  function needsPick() {
+    if (auto !== "setup" || picked) return false;
+    setStatus("error", "Not calling yet. On the right, pick this computer under Device, then press \"I picked this computer\".");
+    syncPhone(); return true;
+  }
   const viaPanel = () => auto === "on" || auto === "test" || settings.callVia === "panel";
   function setAuto(to) {
     auto = to;
     if (to !== "test") autoAsk = false;
-    try { localStorage.setItem("shd-auto", to); } catch { /* ignore */ }
+    try { localStorage.setItem(AUTO_KEY, to); } catch { /* ignore */ }
     $("autoHere").checked = !!to;
     syncHint(); syncPhone();
   }
   function autoOn(on) {
-    autoWrong = false;
+    autoWrong = false; picked = false;
     if (on) {
       pause(true); setAuto("setup");
       if (!current) setStatus("wait", "Under Device in the Zoom panel, pick this computer. Then press Start dialing.");
@@ -567,7 +576,7 @@
     render();
   }
   function autoAnswer(here) {
-    autoAsk = false; autoWrong = !here;
+    autoAsk = false; autoWrong = !here; picked = false;
     if (here) { setAuto("on"); if (running && !current) scheduleNext(); return; }
     setAuto("setup"); pause(true);
     setStatus("wait", "Under Device in the Zoom panel, pick the other computer in the list. Then press Start dialing.");
@@ -741,7 +750,7 @@
     }
   }
   // The Call buttons: the same check, without the wait between calls.
-  function callNow(l) { if (l && !current && !inboundBusy) upNext(l, 0, true); }
+  function callNow(l) { if (l && !current && !inboundBusy && !needsPick()) upNext(l, 0, true); }
   function cancelCountdown() { if (countdown) { clearTimeout(countdown.timer); countdown = null; } }
 
   function dial(lead) {
@@ -772,7 +781,7 @@
       if (canLaunch) launchCall(lead);
       else {
         current.needClick = true;
-        setStatus("error", `Ready to call ${lead.name || lead.display}. Press Call now on the card.`);
+        setStatus("error", `Ready to call ${lead.name || lead.display}. Click anywhere on this page.`);
       }
       store.save(); render();
       return;
@@ -863,6 +872,7 @@
   function start(fromCloud) {
     if (!leads.length) { if (cloud.role === "admin") setView("import"); setStatus("idle", cloud.role === "admin" ? "Add a sheet first." : "No customers yet. The admin adds the sheets."); return; }
     if (cloud.role && !settings.pcNumber) { readyStatus(); return; }
+    if (needsPick()) return;
     running = true; setView("card"); syncButtons();
     if (cloud.started) cloudSoon(200, true); // show it under All PCs
     if (current) { setStatus("live", "On a call. Dialing resumes after it ends."); return; }
@@ -1759,7 +1769,7 @@
     const l = current ? leadById(current.leadId) : null;
     return { running, state: $("statusBox").dataset.state, text: $("statusText").textContent.slice(0, 120),
       lead: l ? (l.name || l.display) : "", called: mine.filter((x) => x.attempts > 0).length,
-      sales: mine.filter((x) => x.sale).length, left: candidates().length, v: "1.12.0", zoom: zoomLink + 1 };
+      sales: mine.filter((x) => x.sale).length, left: candidates().length, v: "1.12.1", zoom: zoomLink + 1 };
   }
   function setOnline(ok, err) {
     const el = $("syncState");
