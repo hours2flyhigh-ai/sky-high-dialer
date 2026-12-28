@@ -1,29 +1,36 @@
-/* Mira, the hype girl on the customer card (mira.js) */
-.mira { position: absolute; right: 14px; bottom: 0; width: 190px; z-index: 2; pointer-events: none; }
-.mira[hidden] { display: none; }
-.mira-girl { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; border-radius: 90px 90px 0 0; -webkit-tap-highlight-color: transparent; }
-.mira-girl:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.mira-svg { display: block; width: 100%; height: auto; overflow: visible; }
-.mira .m-body { transform-box: fill-box; transform-origin: 50% 100%; animation: mira-breathe 3.6s ease-in-out infinite; }
-.mira .m-head { transform-box: fill-box; transform-origin: 50% 90%; animation: mira-tilt 7s ease-in-out infinite; }
-.mira .e-open { transform-box: fill-box; transform-origin: 50% 55%; animation: mira-blink 4.8s infinite; }
-.mira .e-shut, .mira .mo-open, .mira .mo-kiss, .mira .m-hands { display: none; }
+/* Mira, the hype girl (mira.js). She walks over the page in a layer of her own; only her figure takes clicks. */
+.mira { position: fixed; left: 0; top: 0; z-index: 30; pointer-events: none; will-change: transform; }
+.mira-girl { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent; }
+.mira-svg { display: block; width: 100%; height: 100%; overflow: visible; transform: scaleX(var(--dir, 1)); transition: transform .25s; filter: drop-shadow(0 3px 6px rgba(20, 8, 50, .35)); }
+.mira .m-body, .mira .m-head, .mira .m-leg, .mira .m-back, .mira .e-open { transform-box: fill-box; }
+.mira .m-body { transform-origin: 50% 100%; animation: mira-sway 3.4s ease-in-out infinite; }
+.mira .m-head { transform-origin: 50% 90%; animation: mira-tilt 6s ease-in-out infinite; }
+.mira .m-back { transform-origin: 50% 5%; animation: mira-tilt 4.5s ease-in-out infinite reverse; }
+.mira .m-leg { transform-origin: 50% 2%; }
+.mira .m-arm { transform-origin: 130px 116px; animation: mira-arm 3.4s ease-in-out infinite; }
+.mira .e-open { transform-origin: 50% 55%; animation: mira-blink 4.8s infinite; }
+.mira .walk .l1 { animation: mira-step .62s ease-in-out infinite; }
+.mira .walk .l2 { animation: mira-step .62s ease-in-out -.31s infinite; }
+.mira .walk .m-body { animation: mira-walk .62s ease-in-out infinite; }
+.mira .e-shut, .mira .mo-open, .mira .mo-kiss { display: none; }
 .mira .happy .e-open, .mira .happy .mo-smile, .mira .wink .mo-smile { display: none; }
-.mira .happy .e-shut, .mira .happy .mo-open, .mira .happy .m-hands, .mira .wink .e-shut, .mira .wink .mo-kiss { display: inline; }
+.mira .happy .e-shut, .mira .happy .mo-open, .mira .wink .e-shut, .mira .wink .mo-kiss { display: inline; }
 .mira .wink .e-open { animation: none; clip-path: inset(-10% 50% -10% -10%); }
 .mira .wink .s-l { display: none; }
-.mira .jump .mira-svg { animation: mira-jump .55s ease-out 2; }
-.mira-say { position: absolute; right: 0; bottom: calc(100% + 4px); max-width: 210px; width: max-content; padding: 9px 13px; border-radius: 14px; background: #fff; color: #2a1244; font: 600 13px/1.35 var(--font); text-align: left; text-shadow: none; box-shadow: 0 4px 16px rgba(20, 8, 50, .28); animation: mira-pop .22s ease-out; }
+.mira .point .m-arm { animation: mira-point .8s ease-in-out 2; }
+.mira .jump .mira-svg { animation: mira-jump .55s ease-out 3; }
+.mira .spin .mira-svg { animation: mira-spin .9s ease-in-out 1; }
+.mira-say { position: absolute; bottom: calc(100% + 8px); max-width: 205px; width: max-content; min-width: 120px; padding: 9px 13px; border-radius: 14px; background: #fff; color: #2a1244; font: 600 13px/1.35 var(--font); box-shadow: 0 4px 16px rgba(20, 8, 50, .28); animation: mira-pop .22s ease-out; }
 .mira-say small { display: block; margin-top: 3px; font-size: 12px; font-weight: 500; color: #6a4a86; }
-.mira-say::after { content: ""; position: absolute; right: 86px; bottom: -6px; width: 13px; height: 13px; background: inherit; transform: rotate(45deg); border-radius: 2px; }
-.mira-bit { position: absolute; left: 50%; bottom: 40%; }
-.detail-wrap.has-mira .detail-box { padding-right: 216px; white-space: pre-wrap; }
-.card-empty.has-mira { position: relative; min-height: 385px; }
-.card-empty .mira { right: 28px; }
-@media (max-width: 700px) { .card-empty.has-mira { padding-bottom: 300px; } }
-@keyframes mira-breathe { 50% { transform: scaleY(1.012); } }
-@keyframes mira-tilt { 0%, 100% { transform: rotate(-1.4deg); } 50% { transform: rotate(1.6deg); } }
+.mira-bit { position: absolute; left: 50%; bottom: 55%; }
+@keyframes mira-sway { 50% { transform: rotate(.8deg) scaleY(1.006); } }
+@keyframes mira-walk { 0%, 100% { transform: rotate(-1.5deg); } 25%, 75% { transform: translateY(-4px); } 50% { transform: rotate(1.5deg); } }
+@keyframes mira-step { 0%, 100% { transform: rotate(6deg); } 50% { transform: rotate(-6deg) scaleY(.965); } }
+@keyframes mira-tilt { 0%, 100% { transform: rotate(-1.6deg); } 50% { transform: rotate(1.8deg); } }
+@keyframes mira-arm { 50% { transform: rotate(4deg); } }
+@keyframes mira-point { 50% { transform: rotate(-20deg); } }
 @keyframes mira-blink { 0%, 95%, 100% { transform: scaleY(1); } 97.5% { transform: scaleY(.08); } }
-@keyframes mira-jump { 40% { transform: translateY(-16px); } }
+@keyframes mira-jump { 40% { transform: scaleX(var(--dir, 1)) translateY(-22px); } }
+@keyframes mira-spin { 25% { transform: scaleX(0); } 50% { transform: scaleX(-1); } 75% { transform: scaleX(0); } }
 @keyframes mira-pop { from { opacity: 0; transform: translateY(6px) scale(.94); } }
 @media (prefers-reduced-motion: reduce) { .mira *, .mira-say { animation: none !important; } }
