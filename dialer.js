@@ -498,11 +498,17 @@
     const peek = !!(theirCall && (theirCall === busy ? peekId === busy.id : other.show));
     const setup = auto === "setup" || (auto === "test" && autoAsk);
     const mine = settings.pcNumber === PANEL_PC; // nothing about other PCs is shown here
-    const cover = !setup && (phoneHidden || (mine ? panelTaken : theirs && !peek));
+    const cover = !setup && (phoneHidden || (mine ? panelTaken && !panelFresh : theirs && !peek));
     $("phoneCover").hidden = !cover;
     $("phoneCoverTitle").textContent = theirs ? (theirCall.pc ? `${pcName(theirCall.pc)} is on a call` : "Another PC is on a call") : "Zoom panel hidden";
     $("phoneCoverText").textContent = (theirs && theirCall.who ? `With ${theirCall.who}. ` : "") + (theirs ? "You can keep dialing here." : "Calls still go out from the Zoom app on this PC.");
-    if (mine && panelTaken) { $("phoneCoverTitle").textContent = "Zoom panel is getting ready"; $("phoneCoverText").textContent = "It opens by itself. You can start dialing now."; }
+    const hole = mine && panelTaken && !panelFresh, box = $("phoneCover");
+    box.classList.toggle("hole", hole);
+    if (hole) {
+      $("phoneCoverTitle").textContent = "Press Minimize once"; $("phoneCoverText").textContent = "After that your calls go by themselves.";
+      const w = box.offsetWidth, h = box.offsetHeight, x = w / 2 + 79; // where Zoom draws Minimize
+      box.style.clipPath = `path(evenodd, "M0 0H${w}V${h}H0Z M${x - 40} 304H${x + 40}V396H${x - 40}Z")`;
+    } else box.style.clipPath = "";
     $("phoneCoverBtn").hidden = $("phoneToggle").hidden = mine && panelTaken;
     $("phoneCoverSet").hidden = true; // only from Settings: it needs a Zoom login of its own
     $("phoneToggle").textContent = cover ? "Show" : "Hide";
@@ -559,17 +565,44 @@
   // PC 2 (the owner's) is the computer picked under Device in the panel, so it calls through the panel without a click unless it was
   // switched off there. The other PCs keep to their own Zoom app: from the panel, their calls would ring on PC 2.
   const PANEL_PC = 2;
-  let panelMisses = 0; // panel calls in a row that never rang
-  // Opened while another PC is on a call, Zoom's panel shows that call (one login for all). Then it stays covered and unused here, so
-  // nobody touches that call; this PC calls from its Zoom app. Once that call is over the panel is opened fresh.
+  // Several PCs can be on different calls at once this way. One catch: opened (F5) while another PC is on a call, Zoom's panel shows that
+  // call and won't start ours until it is minimized. So then everything but its Minimize button is covered, for that one press.
   let panelTaken = true, panelFresh = true;
   const othersCall = () => leads.some((x) => inCall(x) && x.by && x.by !== settings.pcNumber && x.claim && dbNow() - x.claim.at < 150000);
-  const panelOff = () => settings.pcNumber === PANEL_PC && panelTaken;
+  const panelPc = () => settings.pcNumber === PANEL_PC;
   function checkPanel() {
     if (settings.pcNumber !== PANEL_PC) return;
     if (panelFresh) { panelFresh = false; panelTaken = othersCall(); }
-    else if (panelTaken && !current && !othersCall()) { panelFresh = true; zoomSeen = false; iframe.src = ZOOM_URL; return; }
+    else if (panelTaken && !othersCall() && (!current || current.waitMin)) { // that call is over: open the panel fresh
+      panelFresh = true; zoomSeen = false; iframe.src = ZOOM_URL; if (current) panelFree(4000); return;
+    }
     syncPhone();
+  }
+  function panelFree(ms) { // the panel can call: start the call that was waiting for it
+    panelTaken = false; syncPhone();
+    const c = current;
+    if (c && c.waitMin) setTimeout(() => { if (current === c && c.waitMin) panelCall(); }, ms);
+  }
+  // The covered panel leaves only Minimize to press, so focus going into it means it was pressed.
+  window.addEventListener("blur", () => setTimeout(() => { if (panelPc() && panelTaken && !panelFresh && document.activeElement === iframe) panelFree(900); }, 0));
+  function panelCall() {
+    const c = current, lead = c && leadById(c.leadId);
+    if (!lead) return;
+    clearTimeout(watchdog); c.stuck = false; syncAgain();
+    if (panelPc() && panelTaken) {
+      c.waitMin = true; syncPhone();
+      setStatus("error", "One time: press Minimize on the right. Then calls go by themselves.");
+      return;
+    }
+    c.waitMin = false;
+    setStatus("dialing", `Dialing ${lead.name || lead.display} (try ${lead.attempts} of ${settings.maxAttempts})`);
+    zoomPost({ type: "zp-make-call", number: lead.phone, autoDial: true, data: { number: lead.phone, autoDial: true } });
+    watchdog = setTimeout(() => {
+      if (current !== c || c.callId || lead.status !== "dialing") return;
+      if (!c.again) { c.again = true; panelCall(); return; } // once more by itself
+      c.again = false; c.stuck = true; syncAgain();
+      setStatus("error", `Zoom didn't start the call to ${lead.name || lead.display}. Press Call again.`);
+    }, DIAL_TIMEOUT_MS);
   }
   function autoDefault() {
     let kept = ""; try { kept = localStorage.getItem(AUTO_KEY); } catch { /* ignore */ }
@@ -582,7 +615,7 @@
     setStatus("error", "Not calling yet. On the right, pick this computer under Device, then press \"I picked this computer\".");
     syncPhone(); return true;
   }
-  const viaPanel = () => panelMisses < 2 && !panelOff() && (auto === "on" || auto === "test" || settings.callVia === "panel");
+  const viaPanel = () => (auto === "on" || auto === "test" || settings.callVia === "panel");
   function setAuto(to) {
     auto = to;
     if (to !== "test") autoAsk = false;
@@ -640,7 +673,7 @@
 
   function onEnded(d) {
     const dismissed = sameCall(d) && other.hide;
-    if (panelOff() && !isInbound(d) && !(current && calleeMatches(d, leadById(current.leadId) || {}))) { panelTaken = false; } // the other PC's call is over: the panel is free
+    if (panelPc() && panelTaken && !isInbound(d)) panelFree(900); // the other PC's call is over
     clearOther(d);
     if (isInbound(d)) {
       if (dismissed) return; // this PC had already gone back to work
@@ -798,7 +831,7 @@
     lastLeadId = lead.id;
     current = { leadId: lead.id, callId: null, connected: false, startedAt: Date.now(), app: false };
     clearTimeout(watchdog);
-    if (auto === "setup" && panelMisses < 2) setAuto("test");
+    if (auto === "setup") setAuto("test");
     if (!viaPanel()) {
       current.app = true;
       // The Zoom app on this PC places the call, so it never goes to another PC's Zoom.
@@ -810,19 +843,8 @@
       store.save(); render();
       return;
     }
-    setStatus("dialing", `Dialing ${lead.name || lead.display} (try ${lead.attempts} of ${settings.maxAttempts})`);
-    zoomPost({ type: "zp-make-call", number: lead.phone, autoDial: true, data: { number: lead.phone, autoDial: true } });
+    panelCall();
     if (auto === "test") { autoAsk = true; syncPhone(); }
-    watchdog = setTimeout(() => {
-      if (!current || current.leadId !== lead.id || lead.status !== "dialing") return;
-      // The panel didn't call, so nobody was rung: use the Zoom app for this one.
-      panelMisses++;
-      if (auto === "test") { setAuto("setup"); picked = true; }
-      current.app = true;
-      if (canLaunch) launchCall(lead);
-      else { current.needClick = true; setStatus("error", `Zoom's panel didn't start the call. Click anywhere on this page to call ${lead.name || lead.display}.`); }
-      store.save(); render();
-    }, DIAL_TIMEOUT_MS);
     store.save(); render();
   }
 
@@ -855,7 +877,7 @@
   }
   // Paused before the click: nobody was called, so the try doesn't count.
   function undoUncalled() {
-    const lead = current && current.needClick && leadById(current.leadId);
+    const lead = current && (current.needClick || current.waitMin) && leadById(current.leadId);
     if (!lead) return;
     lead.attempts = Math.max(0, lead.attempts - 1);
     lead.status = lead.attempts ? "retry" : "pending";
@@ -897,12 +919,12 @@
   const syncAgain = () => { $("btnAgain").hidden = !(current && current.stuck); };
   function zoomRang() {
     clearTimeout(zoomTimer);
-    if (current && !current.app) panelMisses = 0;
     if (current && current.app) { current.stuck = false; try { localStorage.setItem("shd-zoomlink", String(zoomLink)); } catch { /* ignore */ } }
   }
   function callAgain() {
     const l = current && leadById(current.leadId);
     if (!l) return;
+    if (!current.app) { panelCall(); return; }
     const ways = [0, 1, 4, 2, 3], left = ways.filter((w) => !current.tried.includes(w)); // the ones that call by themselves first
     if (!left.length) current.tried = [];
     zoomLink = left.length ? left[0] : 0;
@@ -1845,7 +1867,7 @@
     const l = current ? leadById(current.leadId) : null;
     return { running, state: $("statusBox").dataset.state, text: $("statusText").textContent.slice(0, 120),
       lead: l ? (l.name || l.display) : "", called: mine.filter((x) => x.attempts > 0).length,
-      sales: mine.filter((x) => x.sale).length, left: candidates().length, v: "1.12.9", zoom: zoomLink + 1 };
+      sales: mine.filter((x) => x.sale).length, left: candidates().length, v: "1.12.10", zoom: zoomLink + 1 };
   }
   function setOnline(ok, err) {
     const el = $("syncState");
