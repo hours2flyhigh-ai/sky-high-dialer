@@ -497,13 +497,16 @@
     const theirs = !!theirCall;
     const peek = !!(theirCall && (theirCall === busy ? peekId === busy.id : other.show));
     const setup = auto === "setup" || (auto === "test" && autoAsk);
-    const cover = !setup && (phoneHidden || (theirs && !peek));
+    const mine = settings.pcNumber === PANEL_PC; // nothing about other PCs is shown here
+    const cover = !setup && (phoneHidden || (mine ? panelTaken : theirs && !peek));
     $("phoneCover").hidden = !cover;
     $("phoneCoverTitle").textContent = theirs ? (theirCall.pc ? `${pcName(theirCall.pc)} is on a call` : "Another PC is on a call") : "Zoom panel hidden";
     $("phoneCoverText").textContent = (theirs && theirCall.who ? `With ${theirCall.who}. ` : "") + (theirs ? "You can keep dialing here." : "Calls still go out from the Zoom app on this PC.");
+    if (mine && panelTaken) { $("phoneCoverTitle").textContent = "Zoom panel is getting ready"; $("phoneCoverText").textContent = "It opens by itself. You can start dialing now."; }
+    $("phoneCoverBtn").hidden = $("phoneToggle").hidden = mine && panelTaken;
     $("phoneCoverSet").hidden = true; // only from Settings: it needs a Zoom login of its own
     $("phoneToggle").textContent = cover ? "Show" : "Hide";
-    const note = setup || (!cover && (!!other || theirs));
+    const note = setup || (!cover && (mine ? !!other && other.inbound : !!other || theirs));
     $("phoneNote").hidden = !note;
     $("phoneNoteNo").hidden = !(setup && autoAsk);
     $("phoneNoteBtn").hidden = false;
@@ -557,6 +560,17 @@
   // switched off there. The other PCs keep to their own Zoom app: from the panel, their calls would ring on PC 2.
   const PANEL_PC = 2;
   let panelMisses = 0; // panel calls in a row that never rang
+  // Opened while another PC is on a call, Zoom's panel shows that call (one login for all). Then it stays covered and unused here, so
+  // nobody touches that call; this PC calls from its Zoom app. Once that call is over the panel is opened fresh.
+  let panelTaken = true, panelFresh = true;
+  const othersCall = () => leads.some((x) => inCall(x) && x.by && x.by !== settings.pcNumber && x.claim && dbNow() - x.claim.at < 150000);
+  const panelOff = () => settings.pcNumber === PANEL_PC && panelTaken;
+  function checkPanel() {
+    if (settings.pcNumber !== PANEL_PC) return;
+    if (panelFresh) { panelFresh = false; panelTaken = othersCall(); }
+    else if (panelTaken && !current && !othersCall()) { panelFresh = true; zoomSeen = false; iframe.src = ZOOM_URL; return; }
+    syncPhone();
+  }
   function autoDefault() {
     let kept = ""; try { kept = localStorage.getItem(AUTO_KEY); } catch { /* ignore */ }
     if (kept !== null || auto || current || settings.pcNumber !== PANEL_PC) return;
@@ -568,7 +582,7 @@
     setStatus("error", "Not calling yet. On the right, pick this computer under Device, then press \"I picked this computer\".");
     syncPhone(); return true;
   }
-  const viaPanel = () => panelMisses < 2 && (auto === "on" || auto === "test" || settings.callVia === "panel");
+  const viaPanel = () => panelMisses < 2 && !panelOff() && (auto === "on" || auto === "test" || settings.callVia === "panel");
   function setAuto(to) {
     auto = to;
     if (to !== "test") autoAsk = false;
@@ -626,6 +640,7 @@
 
   function onEnded(d) {
     const dismissed = sameCall(d) && other.hide;
+    if (panelOff() && !isInbound(d) && !(current && calleeMatches(d, leadById(current.leadId) || {}))) { panelTaken = false; } // the other PC's call is over: the panel is free
     clearOther(d);
     if (isInbound(d)) {
       if (dismissed) return; // this PC had already gone back to work
@@ -1830,7 +1845,7 @@
     const l = current ? leadById(current.leadId) : null;
     return { running, state: $("statusBox").dataset.state, text: $("statusText").textContent.slice(0, 120),
       lead: l ? (l.name || l.display) : "", called: mine.filter((x) => x.attempts > 0).length,
-      sales: mine.filter((x) => x.sale).length, left: candidates().length, v: "1.12.8", zoom: zoomLink + 1 };
+      sales: mine.filter((x) => x.sale).length, left: candidates().length, v: "1.12.9", zoom: zoomLink + 1 };
   }
   function setOnline(ok, err) {
     const el = $("syncState");
@@ -1998,7 +2013,7 @@
       try { localStorage.setItem(storeKey(), JSON.stringify({ leads, settings, sheets, dnc: [...dnc] })); } catch { /* ignore */ }
       render(); maybeResume();
     }
-    renderAdmin();
+    renderAdmin(); if (cloud.started) checkPanel();
   }
 
   async function cloudStart() {
@@ -2032,7 +2047,7 @@
     setOnline(true);
     fillSettingsForm(); render(); renderAdmin(); syncButtons();
     assignPcs();
-    showPc(); readyStatus(); renderUsers();
+    showPc(); checkPanel(); readyStatus(); renderUsers();
     cloudCycle(true);
   }
 
