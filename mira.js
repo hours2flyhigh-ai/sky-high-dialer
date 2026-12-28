@@ -1,4 +1,4 @@
-/* Mira, the team's savage hype girl. The picture (mira.webp) is the owner's own design.
+/* Bebo, the team's savage hype girl. The picture (mira.webp) is the owner's own design.
  * She only watches: nothing here starts, stops or changes a call, and she makes no sound.
  * Nothing going on: she walks along the bottom of the page. While this PC is dialing or on a call she stays by the menu on the left,
  * away from the customer's details, and keeps going there. She never blocks a button: a click on one goes through her. */
@@ -6,6 +6,10 @@
   "use strict";
   // [Roman Urdu, English]
   const QUOTES = [
+    ["Naam hai Bebo. Kaam hai tumhein jagana.", "The name's Bebo. My job is waking you up."],
+    ["Bebo ka dil chahiye? Pehle sale lao.", "Want Bebo's heart? Bring me a sale first."],
+    ["Bebo dekh rahi hai. Dial karo.", "Bebo is watching. Dial."],
+    ["Bebo sirf closers se baat karti hai.", "Bebo only talks to closers."],
     ["Bsdk, kitni sales hain?", "How many sales have you even got?"],
     ["Gaari nahi leni tu ne, loru?", "Don't you want that car, or what?"],
     ["Gaari showroom mein hai, tu seat pe so raha hai.", "Your car's in the showroom. You're asleep in your chair."],
@@ -77,9 +81,9 @@
     ["Uff, itna slow? Internet hai ya tum?", "Ugh, so slow. Is it the internet or you?"]
   ];
   const EVERY_MS = 5000;
-  const SHOUT = ["SALE KAR BC!", "KEEP DIALING!", "NO EXCUSES!", "WAKE UP!", "NEXT CALL. NOW!", "RING THAT BELL!", "CLOSE IT!", "STOP SCROLLING!", "UTHO! DIAL KARO!"];
-  const TAP = ["Bsdk, kitni sales hain?", "Gaari nahi leni tu ne, loru?", "Haath hatao, phone uthao.", "Aww, cute. Ab kaam karo.", "Dil chahiye? Pehle sale lao.", "Kiss? Close first, then we'll talk.", "Flirting won't pay your bills.", "Really? Me instead of the customer?", "Ugh, fine. One heart. Now dial.", "Bas? Itni himmat calls mein bhi dikhao."];
-  const SALE = ["Finally! Main to so gayi thi.", "SALE! Okay... thora impress hui.", "Oh, so you CAN close. Again!", "Not bad. Ab nakhray mat karna, next!", "Haan haan, zabardast. Ek aur lao!"];
+  const SHOUT = ["BEBO SAYS DIAL!", "SALE KAR BC!", "KEEP DIALING!", "NO EXCUSES!", "WAKE UP!", "NEXT CALL. NOW!", "RING THAT BELL!", "CLOSE IT!", "STOP SCROLLING!", "UTHO! DIAL KARO!"];
+  const TAP = ["Bebo ka dil mehnga hai. Sale lao.", "Haan, main Bebo. Ab dial karo!", "Bsdk, kitni sales hain?", "Gaari nahi leni tu ne, loru?", "Haath hatao, phone uthao.", "Aww, cute. Ab kaam karo.", "Dil chahiye? Pehle sale lao.", "Kiss? Close first, then we'll talk.", "Flirting won't pay your bills.", "Really? Me instead of the customer?", "Ugh, fine. One heart. Now dial.", "Bas? Itni himmat calls mein bhi dikhao."];
+  const SALE = ["Bebo impress ho gayi! Yeh lo dil.", "Finally! Main to so gayi thi.", "SALE! Okay... thora impress hui.", "Oh, so you CAN close. Again!", "Not bad. Ab nakhray mat karna, next!", "Haan haan, zabardast. Ek aur lao!"];
   const SPAM = ["Click nahi, sale kar bc!", "Click click click... dial kab karoge?", "Do I look like a phone? Dial!", "Itne calls kiye hotay to ameer hotay."];
   const $ = (id) => document.getElementById(id);
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -89,7 +93,7 @@
 
   const box = document.createElement("div"); box.className = "mira"; box.hidden = true;
   const bubble = document.createElement("div"); bubble.className = "mira-say"; bubble.hidden = true;
-  const girl = document.createElement("button"); girl.type = "button"; girl.className = "mira-girl"; girl.tabIndex = -1; girl.setAttribute("aria-label", "Mira"); girl.innerHTML = '<img class="mira-pic" src="mira.webp?v=1.12.5" width="721" height="906" alt="" draggable="false">';
+  const girl = document.createElement("button"); girl.type = "button"; girl.className = "mira-girl"; girl.tabIndex = -1; girl.setAttribute("aria-label", "Bebo"); girl.innerHTML = '<img class="mira-pic" src="mira.webp?v=1.12.6" width="721" height="906" alt="" draggable="false">';
   const shout = document.createElement("div"); shout.className = "mira-shout"; shout.hidden = true; shout.setAttribute("aria-hidden", "true");
   box.append(girl, bubble, shout); document.body.append(box);
 
@@ -202,6 +206,6 @@
 
   const btn = $("btnMira"), label = $("miraState");
   const sync = () => { label.textContent = on ? "On" : "Off"; btn.setAttribute("aria-pressed", String(on)); };
-  btn.addEventListener("click", () => { on = !on; try { localStorage.setItem("shd-mira", on ? "on" : "off"); } catch { /* ignore */ } sync(); move(Date.now()); if (on) { face(["wink"], 2000); say("Missed me? Obviously. Now dial.", 3500); } });
+  btn.addEventListener("click", () => { on = !on; try { localStorage.setItem("shd-mira", on ? "on" : "off"); } catch { /* ignore */ } sync(); move(Date.now()); if (on) { face(["wink"], 2000); say("Bebo is back. Miss kiya? Ab dial karo.", 3500); } });
   sync(); move(Date.now());
 })();

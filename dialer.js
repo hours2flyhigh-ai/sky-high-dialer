@@ -1034,7 +1034,7 @@
     const onLine = current && current.leadId === lead.id;
     if (lead.sale) {
       lead.saleAt = stamp();
-      setTimeout(() => window.dispatchEvent(new CustomEvent("shd-sale")), 0); // Mira cheers
+      setTimeout(() => window.dispatchEvent(new CustomEvent("shd-sale")), 0); // Bebo cheers
       if (!onLine) { lead.prevStatus = lead.status; lead.status = "sale"; }
       lead.result = "Sale made";
       if (countdown && countdown.leadId === lead.id) { cancelCountdown(); if (running) scheduleNext(); }
@@ -1786,7 +1786,7 @@
     const l = current ? leadById(current.leadId) : null;
     return { running, state: $("statusBox").dataset.state, text: $("statusText").textContent.slice(0, 120),
       lead: l ? (l.name || l.display) : "", called: mine.filter((x) => x.attempts > 0).length,
-      sales: mine.filter((x) => x.sale).length, left: candidates().length, v: "1.12.5", zoom: zoomLink + 1 };
+      sales: mine.filter((x) => x.sale).length, left: candidates().length, v: "1.12.6", zoom: zoomLink + 1 };
   }
   function setOnline(ok, err) {
     const el = $("syncState");
